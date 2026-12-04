@@ -383,6 +383,116 @@ val without_storage = “λa accs.
   update_account a (lookup_account a accs with storage := empty_storage)
     accs”;
 
+(* Calls and SELFDESTRUCT alone can install the non-rollback marker. *)
+val marker_rel = ``\s t:execution_state. t.ripemdTouched = s.ripemdTouched``;
+
+
+val marker_rules = map
+  (SRULE [] o Q.INST [`R` |-> `^marker_rel`])
+  [preserves_bind, preserves_ignore_bind, preserves_handle, preserves_cond,
+   preserves_case_option, preserves_case_sum, preserves_case_pair,
+   preserves_return, preserves_fail, preserves_reraise, preserves_assert];
+
+Theorem marker_primitives[local]:
+  preserves ^marker_rel get_current_context /\
+  preserves ^marker_rel (set_current_context c) /\
+  preserves ^marker_rel get_num_contexts /\
+  preserves ^marker_rel (push_context cr) /\
+  preserves ^marker_rel pop_context /\
+  preserves ^marker_rel get_accounts /\
+  preserves ^marker_rel (update_accounts f) /\
+  preserves ^marker_rel get_rollback /\
+  preserves ^marker_rel (set_rollback rb) /\
+  preserves ^marker_rel get_original /\
+  preserves ^marker_rel (set_original a) /\
+  preserves ^marker_rel get_tStorage /\
+  preserves ^marker_rel (set_tStorage ts) /\
+  preserves ^marker_rel get_tx_params /\
+  preserves ^marker_rel (set_domain dom) /\
+  preserves ^marker_rel (add_to_delete addr) /\
+  preserves ^marker_rel finish /\ preserves ^marker_rel revert /\
+  preserves ^marker_rel (access_address addr) /\
+  preserves ^marker_rel (access_slot sk) /\
+  preserves ^marker_rel (ensure_storage_in_domain addr)
+Proof
+  rw[preserves_def, get_current_context_def, set_current_context_def,
+     get_num_contexts_def, push_context_def, pop_context_def,
+     get_accounts_def, update_accounts_def, get_rollback_def, set_rollback_def,
+     get_original_def, set_original_def, get_tStorage_def, set_tStorage_def,
+     get_tx_params_def, set_domain_def, add_to_delete_def, finish_def, revert_def,
+     access_address_def, access_slot_def, ensure_storage_in_domain_def,
+     domain_check_def, bind_def, ignore_bind_def, return_def, fail_def,
+     AllCaseEqs()] >> gvs[AllCaseEqs()]
+QED
+
+Theorem marker_refund[local]:
+  preserves ^marker_rel (update_gas_refund p)
+Proof
+  Cases_on `p` >>
+  rw[preserves_def, update_gas_refund_def, bind_def, get_current_context_def,
+     set_current_context_def, return_def, fail_def, AllCaseEqs()] >>
+  gvs[AllCaseEqs()]
+QED
+
+
+val marker_wrapper_defs =
+  [get_gas_left_def, get_callee_def, get_caller_def, get_value_def,
+   get_static_def, get_return_data_def, get_output_to_def,
+   set_return_data_def, consume_gas_def, unuse_gas_def, pop_stack_def,
+   push_stack_def, push_logs_def, update_gas_refund_def, inc_pc_def,
+   expand_memory_def, read_memory_def, write_memory_def,
+   memory_expansion_info_def, assert_not_static_def, get_code_def,
+   get_current_code_def, get_call_data_def, get_return_data_check_def,
+   set_jump_dest_def, write_storage_def, write_transient_storage_def,
+   step_sstore_gas_consumption_def, copy_to_memory_def,
+   step_binop_def, step_monop_def, step_modop_def, step_context_def,
+   step_msgParams_def, step_txParams_def, step_exp_def, step_keccak256_def,
+   step_sload_def, step_sstore_def, step_balance_def, step_call_data_load_def,
+   step_copy_to_memory_def, step_return_data_copy_def, step_ext_code_size_def,
+   step_ext_code_copy_def, step_ext_code_hash_def, step_block_hash_def,
+   step_blob_hash_def, step_self_balance_def, step_pop_def, step_mload_def,
+   step_mstore_def, step_jump_def, step_jumpi_def, step_push_def, step_dup_def,
+   step_swap_def, step_log_def, step_return_def, inc_pc_or_jump_def,
+   pop_and_incorporate_context_def, handle_create_def, handle_exception_def,
+   handle_step_def, LET_THM];
+
+val marker_tac = rpt (FIRST [
+  CHANGED_TAC (simp[marker_primitives, marker_refund]),
+  (FIRST (map irule marker_rules) >> rpt conj_tac >> rpt gen_tac >>
+   simp[marker_primitives, marker_refund]),
+  (pairarg_tac >> gvs[]),
+  CHANGED_TAC (rewrite_tac marker_wrapper_defs),
+  (TOP_CASE_TAC >> gvs[])]);
+
+Theorem marker_inst[local]:
+  ~is_call op /\ op <> SelfDestruct ==>
+  preserves ^marker_rel (step_inst op)
+Proof
+  Cases_on `op` >> simp[is_call_def, step_inst_def] >>
+  rewrite_tac marker_wrapper_defs >> marker_tac
+QED
+
+Theorem marker_handler[local]:
+  preserves ^marker_rel (handle_step e)
+Proof
+  rewrite_tac marker_wrapper_defs >> marker_tac
+QED
+
+Theorem marker_dispatch[local]:
+  preserves ^marker_rel (handle (dispatch_precompiles addr) handle_step)
+Proof
+  rewrite_tac[dispatch_precompiles_def, precompile_ecrecover_def,
+    precompile_identity_def, precompile_modexp_def, precompile_sha2_256_def,
+    precompile_ripemd_160_def, precompile_ecadd_def, precompile_ecmul_def,
+    precompile_ecpairing_def, precompile_blake2f_def, precompile_point_eval_def,
+    precompile_bls_g1add_def, precompile_bls_g1msm_def, precompile_bls_g2add_def,
+    precompile_bls_g2msm_def, precompile_bls_pairing_def,
+    precompile_bls_map_fp_to_g1_def, precompile_bls_map_fp2_to_g2_def,
+    precompile_p256verify_def] >>
+  rewrite_tac marker_wrapper_defs >> marker_tac
+QED
+
+
 val root_frame = “λ(s:execution_state) (t:execution_state).
   LENGTH t.contexts = 1 ∧
   (FST (HD t.contexts)).msgParams = (FST (HD s.contexts)).msgParams ∧
@@ -507,6 +617,48 @@ QED
 
 val no_call_or_delete = “λ(parsed:num |-> opname).
   ∀pc op. FLOOKUP parsed pc = SOME op ⇒ ¬is_call op ∧ op ≠ SelfDestruct”;
+
+Theorem marker_handle_at[local]:
+  ^marker_rel s (SND (m s)) /\
+  (!e. preserves ^marker_rel (h e)) ==>
+  ^marker_rel s (SND (handle m h s))
+Proof
+  namedCases_on `m s` ["res mid"] >>
+  namedCases_on `res` ["value", "err"] >>
+  simp[handle_def, preserves_def] >> strip_tac >>
+  namedCases_on `h err mid` ["out fin"] >> gvs[] >>
+  qpat_x_assum `!e s r s'. _`
+    (qspecl_then [`err`,`mid`,`out`,`fin`] mp_tac) >> simp[]
+QED
+
+Theorem marker_instruction[local]:
+  ~is_call op /\ op <> SelfDestruct ==>
+  preserves ^marker_rel (do step_inst op; inc_pc_or_jump op od)
+Proof
+  strip_tac >>
+  irule (SRULE [] (Q.INST [`R` |-> `^marker_rel`] preserves_ignore_bind)) >>
+  simp[marker_inst] >> rewrite_tac marker_wrapper_defs >> marker_tac
+QED
+
+Theorem marker_step[local]:
+  s.contexts <> [] /\
+  ^no_call_or_delete (FST (HD s.contexts)).msgParams.parsed ==>
+  (SND (step s)).ripemdTouched = s.ripemdTouched
+Proof
+  strip_tac >> rewrite_tac[step_def] >>
+  irule (BETA_RULE marker_handle_at) >> simp[marker_handler] >>
+  Cases_on `s.contexts` >> gvs[] >> PairCases_on `h` >>
+  simp[get_current_context_def, bind_def, return_def] >>
+  Cases_on `FLOOKUP h0.msgParams.parsed h0.pc`
+  >- (IF_CASES_TAC >>
+      mp_tac (Q.INST [`op` |-> `Stop`] marker_inst) >>
+      mp_tac (Q.INST [`op` |-> `Invalid`] marker_inst) >>
+      simp[is_call_def, preserves_def] >> metis_tac[PAIR]) >>
+  gvs[] >>
+  `~is_call x /\ x <> SelfDestruct` by metis_tac[] >>
+  drule_all marker_instruction >> simp[preserves_def] >> metis_tac[PAIR]
+QED
+
 
 Triviality parsed_no_call_or_delete_update:
   (¬is_call op ∧ op ≠ SelfDestruct) ∧ ^no_call_or_delete parsed ⇒
@@ -724,13 +876,48 @@ val system_call_start = “λd chainId prevHashes blk accounts target data.
        ^system_call_rollback accounts)];
      txParams := initial_tx_params chainId prevHashes blk (^system_call_tx blk target data) 0;
      rollback := ^system_call_rollback accounts; originalAccounts := accounts;
+     ripemdTouched := F;
      msdomain := Collect (d with addresses updated_by fINSERT target) |>”;
+
+Theorem run_no_touch_marker[local]:
+  LENGTH s.contexts = 1 /\
+  ^no_call_or_delete (FST (HD s.contexts)).msgParams.parsed /\
+  run s = SOME (r,t) ==>
+  t.ripemdTouched = s.ripemdTouched
+Proof
+  strip_tac >> fs[run_def] >>
+  `(\p. LENGTH (SND p).contexts = 1 /\
+        (SND p).ripemdTouched = s.ripemdTouched /\
+        (ISL (FST p) ==>
+          (FST (HD (SND p).contexts)).msgParams =
+          (FST (HD s.contexts)).msgParams)) (r,t)` suffices_by simp[] >>
+  irule (MP_CANON OWHILE_INV_IND) >>
+  goal_assum (first_assum o mp_then Any mp_tac) >> simp[] >>
+  Cases_on `x` >> simp[] >> strip_tac >>
+  qmatch_goalsub_rename_tac `SND (step u)` >>
+  Cases_on `step u` >> rename1 `step u = (res,v)` >> simp[] >>
+  `u.contexts <> []` by (Cases_on `u.contexts` >> fs[]) >>
+  `v.ripemdTouched = u.ripemdTouched` by
+    (mp_tac (Q.INST [`s` |-> `u`] marker_step) >>
+     impl_tac >- (
+       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+       fs[] >> first_assum ACCEPT_TAC) >>
+     strip_tac >> fs[] >>
+     qpat_x_assum `step u = (res,v)` (fn th => fs[th])) >>
+  mp_tac (Q.INST [`s` |-> `u`, `r` |-> `res`, `t` |-> `v`]
+    step_single_context_no_call_or_delete) >>
+  impl_tac >- (
+    rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    fs[] >> first_assum ACCEPT_TAC) >>
+  strip_tac >> fs[]
+QED
+
 
 Triviality system_call_start_frame:
   ^no_call_or_delete (parse_code 0 FEMPTY (lookup_account target accounts).code) ∧
   st = ^system_call_start d chainId prevHashes blk accounts target data ∧
   run st = SOME (r,t) ⇒
-  LENGTH t.contexts = 1 ∧ t.rollback.toDelete = [] ∧
+  LENGTH t.contexts = 1 ∧ t.rollback.toDelete = [] ∧ ¬t.ripemdTouched ∧
   (?d'. t.msdomain = Collect d') ∧
   t.rollback.accounts = update_account target
     (lookup_account target accounts with
@@ -746,6 +933,9 @@ Proof
     (mp_tac (Q.INST [‘s’ |-> ‘st’] run_root_frame) >>
      fs[initial_msg_params_def, empty_return_destination_def] >>
      impl_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  ‘¬t.ripemdTouched’ by
+    (mp_tac (Q.INST [`s` |-> `st`, `r` |-> `r`, `t` |-> `t`]
+       run_no_touch_marker) >> fs[initial_msg_params_def] >> metis_tac[]) >>
   ‘balance_bounded (total_balance accounts) st’ by
     simp[balance_bounded_one_context] >>
   ‘st.contexts ≠ []’ by (Cases_on ‘st.contexts’ >> fs[]) >>
@@ -771,7 +961,8 @@ Theorem run_system_transaction_collect_outcome:
   | _ => NONE
 Proof
   strip_tac >>
-  ‘∀r t. run st = SOME (r,t) ⇒ LENGTH t.contexts = 1 ∧ t.rollback.toDelete = []’
+  ‘∀r t. run st = SOME (r,t) ⇒ LENGTH t.contexts = 1 ∧
+     t.rollback.toDelete = [] ∧ ¬t.ripemdTouched’
     by metis_tac[system_call_start_frame] >>
   ‘run_system_transaction checked (Collect d) chainId prevHashes blk accounts
      target data =
@@ -780,9 +971,10 @@ Proof
          if vfm_abort e ∨ (checked ∧ e ≠ NONE) then NONE else
            (case t.contexts of
             | [(c,_)] => SOME (c.returnData,
-                (if e = NONE then
-                  process_deletions t.rollback.toDelete t.rollback.accounts
-                 else accounts), t.msdomain)
+                (process_ripemd_touch t.ripemdTouched
+                  (if e = NONE then
+                     process_deletions t.rollback.toDelete t.rollback.accounts
+                   else accounts)), t.msdomain)
             | _ => NONE)
      | _ => NONE)’ by
     simp[run_system_transaction_def, code_from_tx_def, domain_check_def,
@@ -793,7 +985,7 @@ Proof
   Cases_on ‘res’ >> simp[] >>
   rename1 ‘run st = SOME (INR err,fin)’ >>
   first_x_assum (qspecl_then [‘INR err’, ‘fin’] mp_tac) >> simp[] >>
-  strip_tac >> Cases_on ‘fin.contexts’ >> gvs[process_deletions_def] >>
+  strip_tac >> Cases_on ‘fin.contexts’ >> gvs[process_deletions_def, process_ripemd_touch_def] >>
   rename1 ‘fin.contexts = [entry]’ >> PairCases_on ‘entry’ >> simp[]
 QED
 
@@ -880,9 +1072,10 @@ Proof
          if vfm_abort e ∨ (checked ∧ e ≠ NONE) then NONE else
            (case t.contexts of
             | [(c,_)] => SOME (c.returnData,
-                (if e = NONE then
-                   process_deletions t.rollback.toDelete t.rollback.accounts
-                 else accounts), t.msdomain)
+                (process_ripemd_touch t.ripemdTouched
+                  (if e = NONE then
+                     process_deletions t.rollback.toDelete t.rollback.accounts
+                   else accounts)), t.msdomain)
             | _ => NONE)
      | _ => NONE)’ by
     (qpat_x_assum ‘run_system_transaction _ _ _ _ _ _ _ _ = SOME _’ kall_tac >>
@@ -897,12 +1090,15 @@ Proof
   ‘fin.rollback = st.rollback’ by
     (drule_all root_precompile_rollback >>
      disch_then (qspec_then ‘target’ mp_tac) >> simp[]) >>
+  ‘¬fin.ripemdTouched’ by
+    (mp_tac (Q.INST [`addr` |-> `target`] marker_dispatch) >>
+     simp[preserves_def] >> disch_then drule >> simp[Abbr‘st’]) >>
   ‘∃d'. fin.msdomain = Collect d'’ by
     (irule (GEN_ALL precompile_preserves_collect) >>
      qexistsl_tac [‘target’, ‘res’, ‘st’] >> simp[Abbr‘st’]) >>
   ‘st.rollback.toDelete = [] ∧ st.rollback.accounts = accounts’ by
     simp[Abbr‘st’, initial_rollback_def] >>
-  Cases_on ‘res’ >> gvs[AllCaseEqs(), process_deletions_def] >>
+  Cases_on ‘res’ >> gvs[AllCaseEqs(), process_deletions_def, process_ripemd_touch_def] >>
   metis_tac[]
 QED
 

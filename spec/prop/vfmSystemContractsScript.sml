@@ -706,10 +706,12 @@ Theorem beacon_roots_run_certificate[local]:
                            empty_return_destination tx, rb)];
        txParams := initial_tx_params chainId prevHashes blk tx 0;
        rollback := rb; originalAccounts := accounts;
+       ripemdTouched := F;
        msdomain := Collect (d with addresses updated_by fINSERT beacon_roots_address)|>) ==>
   ?s c rb' d'. run s0 = SOME (INR NONE, s) /\ s.contexts = [(c, rb')] /\
     c.returnData = [] /\ s.rollback.accounts = update_beacon_block [] blk accounts /\
-    s.rollback.toDelete = [] /\ s.msdomain = Collect d'
+    s.rollback.toDelete = [] /\
+    ~s.ripemdTouched /\ s.msdomain = Collect d'
 Proof
   strip_tac >> simp_tac (srw_ss()) [pairTheory.PAIR_EQ] >>
   qmatch_goalsub_abbrev_tac `run s0` >>
@@ -908,7 +910,7 @@ Proof
   simp[run_system_transaction_def, vfmContextTheory.code_from_tx_def,
        beacon_roots_not_delegation, domain_check_def, bind_def,
        ignore_bind_def, return_def, set_domain_def, vfm_abort_def,
-       process_deletions_def] >>
+       process_deletions_def, process_ripemd_touch_def] >>
   metis_tac[]
 QED
 
@@ -1025,10 +1027,12 @@ Theorem history_storage_run_certificate[local]:
                            empty_return_destination tx, rb)];
        txParams := initial_tx_params chainId prevHashes blk tx 0;
        rollback := rb; originalAccounts := accounts;
+       ripemdTouched := F;
        msdomain := Collect (d with addresses updated_by fINSERT history_storage_address)|>) ==>
   ?s c rb' d'. run s0 = SOME (INR NONE, s) /\ s.contexts = [(c, rb')] /\
     c.returnData = [] /\ s.rollback.accounts = update_history_block [parent_hash] blk accounts /\
-    s.rollback.toDelete = [] /\ s.msdomain = Collect d'
+    s.rollback.toDelete = [] /\
+    ~s.ripemdTouched /\ s.msdomain = Collect d'
 Proof
   strip_tac >> simp_tac (srw_ss()) [pairTheory.PAIR_EQ] >>
   qmatch_goalsub_abbrev_tac `run s0` >>
@@ -1152,7 +1156,7 @@ Proof
   simp[run_system_transaction_def, vfmContextTheory.code_from_tx_def,
        history_storage_not_delegation, domain_check_def, bind_def,
        ignore_bind_def, return_def, set_domain_def, vfm_abort_def,
-       process_deletions_def] >>
+       process_deletions_def, process_ripemd_touch_def] >>
   metis_tac[]
 QED
 
@@ -5718,11 +5722,13 @@ Theorem withdrawal_run_certificate[local]:
                            empty_return_destination tx, rb)];
        txParams := initial_tx_params chainId prevHashes blk tx 0;
        rollback := rb; originalAccounts := accounts;
+       ripemdTouched := F;
        msdomain := Collect (d with addresses updated_by fINSERT withdrawal_request_contract)|>) ==>
   ?s c rb' d'. run s0 = SOME (INR NONE, s) /\ s.contexts = [(c, rb')] /\
     c.returnData = FLAT (FST (dequeue_withdrawal_requests accounts)) /\
     s.rollback.accounts = SND (dequeue_withdrawal_requests accounts) /\
-    s.rollback.toDelete = [] /\ s.msdomain = Collect d'
+    s.rollback.toDelete = [] /\
+    ~s.ripemdTouched /\ s.msdomain = Collect d'
 Proof
   strip_tac >> simp_tac (srw_ss()) [pairTheory.PAIR_EQ] >>
   qmatch_goalsub_abbrev_tac `run s0` >>
@@ -5830,7 +5836,7 @@ Proof
   simp[run_system_transaction_def, vfmContextTheory.code_from_tx_def,
     withdrawal_not_delegation, domain_check_def, bind_def,
     ignore_bind_def, return_def, set_domain_def, vfm_abort_def,
-    process_deletions_def] >>
+    process_deletions_def, process_ripemd_touch_def] >>
   metis_tac[]
 QED
 
@@ -5886,11 +5892,13 @@ Theorem consolidation_run_certificate[local]:
                            empty_return_destination tx, rb)];
        txParams := initial_tx_params chainId prevHashes blk tx 0;
        rollback := rb; originalAccounts := accounts;
+       ripemdTouched := F;
        msdomain := Collect (d with addresses updated_by fINSERT consolidation_request_contract)|>) ==>
   ?s c rb' d'. run s0 = SOME (INR NONE, s) /\ s.contexts = [(c, rb')] /\
     c.returnData = FLAT (FST (dequeue_consolidation_requests accounts)) /\
     s.rollback.accounts = SND (dequeue_consolidation_requests accounts) /\
-    s.rollback.toDelete = [] /\ s.msdomain = Collect d'
+    s.rollback.toDelete = [] /\
+    ~s.ripemdTouched /\ s.msdomain = Collect d'
 Proof
   strip_tac >> simp_tac (srw_ss()) [pairTheory.PAIR_EQ] >>
   qmatch_goalsub_abbrev_tac `run s0` >>
@@ -5998,6 +6006,6 @@ Proof
   simp[run_system_transaction_def, vfmContextTheory.code_from_tx_def,
     consolidation_not_delegation, domain_check_def, bind_def,
     ignore_bind_def, return_def, set_domain_def, vfm_abort_def,
-    process_deletions_def] >>
+    process_deletions_def, process_ripemd_touch_def] >>
   metis_tac[]
 QED

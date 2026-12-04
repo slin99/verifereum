@@ -96,6 +96,7 @@ Definition stack_original_step_self_destruct_def:
                      then self_destruct_new_account_cost else 0;
     consume_gas $ static_gas SelfDestruct + zero_warm accessCost + transferCost;
     assert_not_static;
+    touch_ripemd_account address balance;
     update_accounts $ transfer_value senderAddress address balance;
     original <- stack_original_get_original;
     originalContract <<- lookup_account senderAddress original;
@@ -229,7 +230,8 @@ Definition stack_original_run_create_def:
     let ctxt = FST crb in
     let calleeAddress = ctxt.msgParams.callee in
     if IS_SOME tx.to then
-      INR $ (s.rollback.accounts, s with rollback updated_by
+      let touched = SND (touch_ripemd_account calleeAddress tx.value s) in
+      INR $ (s.rollback.accounts, touched with rollback updated_by
                                    (λr. r with accounts updated_by
              transfer_value tx.from calleeAddress tx.value),
              if fIN calleeAddress precompile_addresses
@@ -279,7 +281,7 @@ Definition original_state_rel_def:
   original_state_rel old new ⇔
     old.contexts ≠ [] ∧ new.contexts ≠ [] ∧
     old.txParams = new.txParams ∧ old.rollback = new.rollback ∧
-    old.msdomain = new.msdomain ∧
+    old.msdomain = new.msdomain ∧ old.ripemdTouched = new.ripemdTouched ∧
     FRONT old.contexts = FRONT new.contexts ∧
     FST (LAST old.contexts) = FST (LAST new.contexts) ∧
     SND (LAST old.contexts) =
@@ -297,7 +299,7 @@ Theorem original_state_rel_fields[local]:
   original_state_rel old new ==>
   old.contexts <> [] /\ new.contexts <> [] /\
   old.txParams = new.txParams /\ old.rollback = new.rollback /\
-  old.msdomain = new.msdomain
+  old.msdomain = new.msdomain /\ old.ripemdTouched = new.ripemdTouched
 Proof
   simp[original_state_rel_def]
 QED
@@ -522,6 +524,13 @@ Proof
   irule orig_exec_rollback_update
 QED
 
+Theorem orig_exec_touch_ripemd_account[local]:
+  orig_exec_rel (touch_ripemd_account a value) (touch_ripemd_account a value)
+Proof
+  rw[orig_exec_rel_def, touch_ripemd_account_def, return_def,
+     original_state_rel_def]
+QED
+
 Theorem orig_exec_set_tStorage[local]:
   orig_exec_rel (set_tStorage x) (set_tStorage x)
 Proof
@@ -732,7 +741,7 @@ Proof
   rpt (irule orig_exec_bind >>
        simp[orig_exec_bind, orig_exec_cond,
             orig_exec_context_reads, orig_exec_context_updates,
-            orig_exec_get_accounts, orig_exec_update_accounts,
+            orig_exec_get_accounts, orig_exec_update_accounts, orig_exec_touch_ripemd_account,
             original_state_get_original, orig_exec_access_address,
             orig_exec_simple_wrappers, orig_exec_return,
             orig_exec_add_to_delete, orig_exec_finish] >> rpt gen_tac)
@@ -915,7 +924,8 @@ Proof
   rewrite_tac[proceed_call_def, ignore_bind_def] >>
   rpt (irule orig_exec_bind >>
        simp[orig_exec_bind, orig_exec_cond, orig_exec_return,
-            orig_exec_get_rollback, orig_exec_update_accounts, original_state_push,
+            orig_exec_get_rollback, orig_exec_update_accounts, orig_exec_touch_ripemd_account,
+            original_state_push,
             orig_exec_context_reads, orig_exec_dispatch_precompiles] >> rpt gen_tac)
 QED
 
@@ -1229,7 +1239,7 @@ Proof
   Cases_on `initial_state dom static chainId prevHashes blk accounts tx` >> simp[] >>
   drule original_state_initial >> strip_tac >>
   Cases_on `IS_SOME tx.to`
-  >- gvs[original_state_rel_def] >>
+  >- gvs[original_state_rel_def, touch_ripemd_account_def, return_def] >>
   simp[] >> IF_CASES_TAC >> simp[] >>
   Cases_on `x.contexts` >> gvs[] >>
   PairCases_on `h` >> gvs[original_state_rel_def, set_last_accounts_def] >>

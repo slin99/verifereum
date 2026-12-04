@@ -114,6 +114,16 @@ Proof
   \\ simp[empty_account_state_def]
 QED
 
+
+Theorem total_balance_process_ripemd_touch[simp]:
+  total_balance (process_ripemd_touch touched accounts) = total_balance accounts
+Proof
+  rw[total_balance_def] >> irule SUM_IMAGE_CONG >>
+  simp[lookup_account_process_ripemd_touch] >>
+  rw[] >> gvs[account_empty_def, empty_account_state_def]
+QED
+
+
 (* -------------------------------------------------------------------------
  * Every map in all_accounts within a bound, preserved by a computation.
  * ------------------------------------------------------------------------- *)
@@ -363,7 +373,7 @@ val tb_peel = rpt tb_peel_tac;
 
 val ctx_tac =
   rw[] \\ gvs[update_accounts_def, add_to_delete_def, push_context_def,
-              set_original_def, ignore_bind_def, bind_def, return_def,
+              touch_ripemd_account_def, set_original_def, ignore_bind_def, bind_def, return_def,
               fail_def, AllCaseEqs()];
 
 Theorem tb_pres_step_sstore:
@@ -791,7 +801,9 @@ Proof
   \\ irule balance_bounded_rollback
   >~ [`handle (dispatch_precompiles _) handle_step _ = _`]
   >- (drule precompile_balance_bounded \\ disch_then irule
-      \\ gvs[balance_bounded_one_context, total_balance_transfer_value])
+      \\ gvs[balance_bounded_one_context, total_balance_transfer_value,
+             touch_ripemd_account_def, return_def])
   \\ drule run_balance_bounded \\ disch_then irule
-  \\ gvs[balance_bounded_one_context, total_balance_transfer_value]
+  \\ gvs[balance_bounded_one_context, total_balance_transfer_value,
+         touch_ripemd_account_def, return_def]
 QED

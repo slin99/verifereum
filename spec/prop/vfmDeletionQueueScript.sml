@@ -29,7 +29,7 @@ Theorem step_self_destruct_guarded_deletions[local]:
   ~MEM a t.rollback.toDelete
 Proof
   Cases_on `s.contexts` >>
-  simp[step_self_destruct_def, bind_def, ignore_bind_def] >>
+  simp[step_self_destruct_def, touch_ripemd_account_def, return_def, bind_def, ignore_bind_def] >>
   rpt strip_tac >> gvs[AllCaseEqs(), DISJ_IMP_THM, FORALL_AND_THM] >>
   imp_res_tac (PURE_REWRITE_RULE [vfmStaticCallsTheory.cp_def]
     (cj 7 vfmStaticCallsTheory.cp_leaves)) >>
@@ -843,7 +843,7 @@ Theorem step_self_destruct_deletion_selector[local]:
     else s.rollback.toDelete
 Proof
   Cases_on `s.contexts` >> simp[] >>
-  simp[step_self_destruct_def, bind_def, ignore_bind_def] >>
+  simp[step_self_destruct_def, touch_ripemd_account_def, return_def, bind_def, ignore_bind_def] >>
   rpt strip_tac >> gvs[AllCaseEqs(), DISJ_IMP_THM, FORALL_AND_THM] >>
   imp_res_tac (PURE_REWRITE_RULE [vfmStaticCallsTheory.cp_def]
     (cj 7 vfmStaticCallsTheory.cp_leaves)) >>
@@ -887,7 +887,7 @@ Theorem step_self_destruct_finishes[local]:
    ~c.msgParams.static)
 Proof
   strip_tac >> Cases_on `1 <= LENGTH c.stack` >>
-  simp[step_self_destruct_def, pop_stack_def, get_current_context_def,
+  simp[step_self_destruct_def, touch_ripemd_account_def, pop_stack_def, get_current_context_def,
        set_current_context_def, bind_def, ignore_bind_def, return_def,
        assert_def, fail_def] >>
   Cases_on `s.msdomain` >>
@@ -935,7 +935,7 @@ Theorem step_self_destruct_handler_control[local]:
 Proof
   strip_tac >> qpat_x_assum `step_self_destruct s = _` mp_tac >>
   Cases_on `1 <= LENGTH (FST (HD s.contexts)).stack` >>
-  simp[step_self_destruct_def, pop_stack_def, get_current_context_def,
+  simp[step_self_destruct_def, touch_ripemd_account_def, pop_stack_def, get_current_context_def,
        set_current_context_def, bind_def, ignore_bind_def, return_def,
        assert_def, fail_def] >>
   Cases_on `s.msdomain` >>
@@ -1055,7 +1055,7 @@ Proof
   rename1 `(step_self_destruct s : (unit + vfmExecution$exception option) # execution_state) = (z,ss)` >>
   `?e. z = INR e` by
     (qpat_x_assum `step_self_destruct s = _` mp_tac >>
-     simp[step_self_destruct_def, bind_def, ignore_bind_def,
+     simp[step_self_destruct_def, touch_ripemd_account_def, return_def, bind_def, ignore_bind_def,
           finish_def, fail_def, AllCaseEqs()] >>
      rpt strip_tac >> gvs[AllCaseEqs()]) >>
   gvs[] >>
@@ -1463,7 +1463,8 @@ Theorem proceed_call_exception_not_reverted[local]:
   e <> SOME Reverted
 Proof
   Cases_on `s.contexts` >>
-  simp[proceed_call_def, bind_def, ignore_bind_def,
+  Cases_on `op = Call ∨ op = StaticCall` >>
+  simp[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def,
        get_rollback_def, read_memory_def, get_caller_def, get_value_def,
        get_static_def, get_current_context_def, push_context_def,
        vfmExecutionTheory.update_accounts_def, return_def, fail_def] >>

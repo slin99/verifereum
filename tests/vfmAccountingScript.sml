@@ -3,7 +3,8 @@ Ancestors vfmCompute vfmExecution
 Libs cv_transLib wordsLib
 
 (* These reference equations freeze the inline calculations and effect order
-   before extraction. Equality is checked for all inputs, including failures. *)
+   before extraction, including final address-3 cleanup. Equality is checked
+   for all inputs, including failures. *)
 Definition sstore_gas_consumption_inline_def:
   sstore_gas_consumption_inline address key value = do
     gasLeft <- get_gas_left;
@@ -74,7 +75,7 @@ Definition transaction_accounting_inline_def:
               result := result;
               output := returnData;
               domain := t.msdomain |> in
-  (tr, newAccounts)
+  (tr, process_ripemd_touch t.ripemdTouched newAccounts)
 End
 
 Theorem sstore_gas_consumption_equiv:

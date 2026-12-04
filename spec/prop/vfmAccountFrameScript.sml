@@ -247,6 +247,8 @@ Proof
   >> gen_tac >> simp[] >> ho_match_mp_tac balance_frame_bind
   >> conj_tac >- (ho_match_mp_tac balance_frame_cp >> simp[])
   >> gen_tac >> simp[] >> ho_match_mp_tac balance_frame_bind
+  >> conj_tac >- (ho_match_mp_tac balance_frame_cp >> simp[])
+  >> gen_tac >> simp[] >> ho_match_mp_tac balance_frame_bind
   >> conj_tac
   >- (rw[preserves_when_def, update_accounts_def, return_def,
          balance_frame_def, balance_le_def]
@@ -546,6 +548,13 @@ Proof
   rw[preserves_def, update_accounts_def, return_def]
 QED
 
+Theorem touch_ripemd_account_storage_keys[local]:
+  preserves (λs t. t.rollback.accesses.storageKeys =
+                   s.rollback.accesses.storageKeys) (touch_ripemd_account a value)
+Proof
+  rw[preserves_def, touch_ripemd_account_def, return_def]
+QED
+
 Theorem storage_keys_copy_to_memory[local]:
   (∀f. src = SOME f ⇒ preserves_rollback f) ⇒
   preserves_rollback (copy_to_memory gas off srcOff sz src)
@@ -609,7 +618,8 @@ Proof
   simp[proceed_call_def]
   >> rpt (FIRST [irule storage_keys_bind,
                  irule storage_keys_ignore_bind, irule preserves_cond] >>
-          rw[rollback_preserves_storage_keys, update_accounts_storage_keys])
+          rw[rollback_preserves_storage_keys, update_accounts_storage_keys,
+             touch_ripemd_account_storage_keys])
 QED
 
 Theorem proceed_create_storage_keys[local]:
@@ -675,6 +685,7 @@ Proof
   >> rpt (FIRST [irule storage_keys_bind,
                  irule storage_keys_ignore_bind, irule preserves_cond] >>
           rw[rollback_preserves_storage_keys, update_accounts_storage_keys,
+             touch_ripemd_account_storage_keys,
              access_address_storage_keys, add_to_delete_storage_keys])
 QED
 
@@ -811,14 +822,17 @@ Proof
   >> qhdtm_x_assum `proceed_call` mp_tac
   >> simp[proceed_call_def, bind_def, get_rollback_def, return_def]
   >> simp[read_memory_def, bind_def, return_def, get_current_context_def]
+  >> ONCE_REWRITE_TAC[GSYM vfmExecutionPropTheory.ignore_bind_assoc]
   >> qmatch_goalsub_abbrev_tac `ignore_bind g`
   >> simp[ignore_bind_def, Once bind_def]
   >> TOP_CASE_TAC
   >> qmatch_asmsub_rename_tac `g s = (q, s1)`
   >> `s1.contexts = s.contexts` by
-    (gvs[Abbr `g`, COND_RATOR, AllCaseEqs(), update_accounts_def, return_def])
+    (gvs[Abbr `g`, COND_RATOR, AllCaseEqs(), update_accounts_def,
+         touch_ripemd_account_def, ignore_bind_def, bind_def, return_def])
   >> `ISL q` by
-    (gvs[Abbr `g`, AllCaseEqs(), COND_RATOR, return_def, update_accounts_def])
+    (gvs[Abbr `g`, AllCaseEqs(), COND_RATOR, return_def, update_accounts_def,
+         touch_ripemd_account_def, ignore_bind_def, bind_def])
   >> TOP_CASE_TAC >> gvs[]
   >> rewrite_tac[Once bind_def]
   >> simp[get_caller_def, return_def, get_current_context_def]
@@ -1212,7 +1226,8 @@ Theorem proceed_call_account_effects[local]:
      else s.rollback.accounts)
 Proof
   strip_tac >> Cases_on `op ≠ CallCode ∧ 0 < value`
-  >> gvs[proceed_call_def, bind_def, ignore_bind_def,
+  >> Cases_on `op = Call ∨ op = StaticCall`
+  >> gvs[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def,
        get_rollback_def, read_memory_def, get_current_context_def,
        get_caller_def, get_value_def, get_static_def,
        push_context_def, update_accounts_def, return_def, fail_def,
@@ -1481,7 +1496,8 @@ Theorem proceed_call_nonprecompile_frame:
        else s.rollback.accounts)
 Proof
   strip_tac >> Cases_on `op ≠ CallCode ∧ 0 < value`
-  >> gvs[proceed_call_def, bind_def, ignore_bind_def,
+  >> Cases_on `op = Call ∨ op = StaticCall`
+  >> gvs[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def,
        get_rollback_def, read_memory_def, get_current_context_def,
        get_caller_def, get_value_def, get_static_def,
        push_context_def, update_accounts_def, return_def, fail_def,
@@ -1501,7 +1517,8 @@ Theorem proceed_call_nonprecompile_message:
     tx.value = (if op = DelegateCall then (FST (HD s.contexts)).msgParams.value else value)
 Proof
   strip_tac >> Cases_on `op ≠ CallCode ∧ 0 < value`
-  >> gvs[proceed_call_def, bind_def, ignore_bind_def,
+  >> Cases_on `op = Call ∨ op = StaticCall`
+  >> gvs[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def,
        get_rollback_def, read_memory_def, get_current_context_def,
        get_caller_def, get_value_def, get_static_def,
        push_context_def, update_accounts_def, return_def, fail_def,
@@ -2193,7 +2210,8 @@ Proof
   >> PairCases_on `h` >> gvs[]
   >> `LENGTH t + 2 - n = SUC (LENGTH t + 1 - n)` by decide_tac
   >> gvs[]
-  >> simp[proceed_call_def, bind_def, ignore_bind_def, return_def,
+  >> Cases_on `op = Call ∨ op = StaticCall`
+  >> simp[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def, return_def,
           get_rollback_def, read_memory_def,
           get_caller_def, get_value_def, get_static_def,
           get_current_context_def, push_context_def,

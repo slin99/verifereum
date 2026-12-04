@@ -330,6 +330,12 @@ Proof
         set_domain_def]
 QED
 
+Theorem plain_touch_ripemd_account[local,simp]:
+  plain (touch_ripemd_account a value)
+Proof
+  irule plain_same \\ rw[touch_ripemd_account_def, return_def]
+QED
+
 Theorem plain_access[local,simp]:
   plain (access_address a) ∧
   plain (access_slot x) ∧
@@ -1084,10 +1090,12 @@ Theorem proceed_call_data_length:
   buffer_length (FST (HD s'.contexts)).msgParams.data ≤ az
 Proof
   strip_tac \\ Cases_on `op ≠ CallCode ∧ 0 < value`
+  \\ Cases_on `op = Call ∨ op = StaticCall`
   \\ gvs[proceed_call_def, bind_def, ignore_bind_def,
          get_rollback_def, read_memory_def, get_current_context_def,
          get_caller_def, get_value_def, get_static_def,
-         push_context_def, update_accounts_def, return_def, fail_def,
+         push_context_def, update_accounts_def, touch_ripemd_account_def,
+         return_def, fail_def,
          AllCaseEqs()]
   \\ Cases_on `fIN address precompile_addresses` \\ gvs[return_def]
   \\ TRY (drule (REWRITE_RULE [cp_def] cp_dispatch_precompiles)

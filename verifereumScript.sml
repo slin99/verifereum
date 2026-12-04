@@ -11,6 +11,7 @@ open HolKernel
   vfmAuthorizationDecodeTheory vfmAuthorizationTransactionTheory
   vfmSystemContractsTheory vfmBlockRunTheory vfmCodeFrameTheory
   vfmOriginalStateTheory vfmOriginalAccountsTheory
+  vfmRipemdTouchTheory
   vfmRunFrameTheory vfmContextLengthTheory vfmAccountFrameTheory vfmAccountDeletionTheory
   vfmProgTheory vfmProgCallTheory vfmTransactionFrameTheory vfmBlockFrameTheory
 

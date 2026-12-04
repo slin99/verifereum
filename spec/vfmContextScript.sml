@@ -128,6 +128,8 @@ Datatype:
    ; rollback : rollback_state
    (* CREATE resets an account here; frame rollback does not restore it. *)
    ; originalAccounts : evm_accounts
+   (* The historical address-3 zero touch survives frame rollback. *)
+   ; ripemdTouched : bool
    ; msdomain : domain_mode
    |>
 End
@@ -466,6 +468,7 @@ Definition initial_state_def:
      ; txParams := initial_tx_params chainId prevHashes blk tx authRefund
      ; rollback := rb
      ; originalAccounts := postAuthAccounts
+     ; ripemdTouched := F
      ; msdomain := dom
      |>
 End

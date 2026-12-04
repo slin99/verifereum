@@ -974,6 +974,12 @@ Proof
   simp[SRULE [] preserves_nonce_code_proceed_create]
 QED
 
+
+Theorem preserves_nonce_code_touch_ripemd_account:
+  preserves (^nonce_code_rel a) (touch_ripemd_account address value)
+Proof
+  rw[preserves_def, touch_ripemd_account_def, return_def]
+QED
 Theorem preserves_nonce_code_proceed_call:
   preserves (^nonce_code_rel a)
     (proceed_call op sender address value off sz code gas output)
@@ -984,6 +990,11 @@ Proof
      (conj_tac >-
        (irule (SRULE [] preserves_nonce_code_of_rollback) >> simp[])) >>
      gen_tac) >>
+  ho_match_mp_tac (SRULE [] preserves_nonce_code_bind) >>
+  (conj_tac >-
+    (IF_CASES_TAC >- simp[SRULE [] preserves_nonce_code_touch_ripemd_account] >>
+     irule (SRULE [] preserves_nonce_code_of_rollback) >> simp[])) >>
+  simp[] >>
   ho_match_mp_tac (SRULE [] preserves_nonce_code_bind) >>
   (conj_tac >-
     (IF_CASES_TAC >- simp[SRULE [] preserves_nonce_code_transfer] >>
@@ -1120,7 +1131,7 @@ Proof
   gvs[bind_def, ignore_bind_def, get_accounts_def, consume_gas_def,
       get_current_context_def, set_current_context_def, assert_def,
       assert_not_static_def, get_static_def, get_original_def,
-      update_accounts_def, add_to_delete_def, finish_def, fail_def,
+      update_accounts_def, touch_ripemd_account_def, add_to_delete_def, finish_def, fail_def,
       return_def, COND_RATOR, AllCaseEqs()] >>
   simp[self_destruct_account_update_nonce_code,
        transfer_value_preserves_nonce, transfer_value_preserves_code]
@@ -1476,7 +1487,8 @@ Theorem proceed_call_saved_rollback:
   s'.rollback.accesses.storageKeys = s.rollback.accesses.storageKeys
 Proof
   strip_tac >> Cases_on `op <> CallCode /\ 0 < value`
-  >> gvs[proceed_call_def, bind_def, ignore_bind_def,
+  >> Cases_on `op = Call ∨ op = StaticCall`
+  >> gvs[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def,
        get_rollback_def, read_memory_def, get_current_context_def,
        get_caller_def, get_value_def, get_static_def,
        push_context_def, update_accounts_def, return_def, fail_def,
@@ -1521,7 +1533,8 @@ Theorem proceed_call_inl_nonprecompile:
 Proof
   strip_tac >> strip_tac
   >> Cases_on `op <> CallCode /\ 0 < value`
-  >> gvs[proceed_call_def, bind_def, ignore_bind_def,
+  >> Cases_on `op = Call ∨ op = StaticCall`
+  >> gvs[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def,
        get_rollback_def, read_memory_def, get_current_context_def,
        get_caller_def, get_value_def, get_static_def,
        push_context_def, update_accounts_def, return_def, fail_def,
@@ -1540,7 +1553,8 @@ Theorem proceed_call_saved_accounts:
   (SND (HD t.contexts)).accounts = s.rollback.accounts
 Proof
   strip_tac >> qhdtm_x_assum `proceed_call` mp_tac >>
-  simp[proceed_call_def, bind_def, ignore_bind_def, get_rollback_def,
+  Cases_on `op = Call ∨ op = StaticCall` >>
+  simp[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def, get_rollback_def,
        read_memory_def, get_current_context_def, return_def] >>
   Cases_on `op <> CallCode /\ 0 < value` >>
   simp[update_accounts_def, return_def, get_caller_def, get_value_def,
@@ -1606,7 +1620,8 @@ Theorem proceed_call_memory_output:
   (FST (HD t.contexts)).msgParams.outputTo = Memory mr
 Proof
   Cases_on `s.contexts` >> simp[] >>
-  simp[proceed_call_def, bind_def, ignore_bind_def,
+  Cases_on `op = Call ∨ op = StaticCall` >>
+  simp[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def,
        get_rollback_def, read_memory_def, get_caller_def,
        get_value_def, get_static_def, update_accounts_def,
        push_context_def, get_current_context_def, return_def] >>
@@ -1670,7 +1685,8 @@ Theorem proceed_call_old_snapshot_lookups:
   MAP (\p. lookup_account a (SND p).accounts) s.contexts
 Proof
   strip_tac >> Cases_on `op <> CallCode /\ 0 < value` >>
-  gvs[proceed_call_def, bind_def, ignore_bind_def,
+  Cases_on `op = Call ∨ op = StaticCall` >>
+  gvs[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def,
       get_rollback_def, read_memory_def, get_current_context_def,
       get_caller_def, get_value_def, get_static_def,
       push_context_def, update_accounts_def, return_def, fail_def,

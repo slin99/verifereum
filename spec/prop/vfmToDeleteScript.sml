@@ -50,7 +50,8 @@ Theorem erase_toDelete_fields[local]:
     MAP (\(c,rb). (c, rb with toDelete := [])) s.contexts =
     MAP (\(c,rb). (c, rb with toDelete := [])) t.contexts /\
     s.txParams = t.txParams /\ TD_rollback s.rollback t.rollback /\
-    s.originalAccounts = t.originalAccounts /\ s.msdomain = t.msdomain
+    s.originalAccounts = t.originalAccounts /\ s.msdomain = t.msdomain /\
+    s.ripemdTouched = t.ripemdTouched
 Proof
   simp[erase_toDelete_def, execution_state_component_equality,
        TD_rollback_def, EQ_SYM_EQ, AC CONJ_ASSOC CONJ_COMM]
@@ -211,6 +212,13 @@ Theorem TD_exec_update_accounts[local]:
   TD_exec (=) (update_accounts f) (update_accounts f)
 Proof
   simp[TD_exec_def, update_accounts_def, return_def, erase_toDelete_fields,
+       TD_rollback_fields]
+QED
+
+Theorem TD_exec_touch_ripemd_account[local]:
+  TD_exec (=) (touch_ripemd_account a value) (touch_ripemd_account a value)
+Proof
+  simp[TD_exec_def, touch_ripemd_account_def, return_def, erase_toDelete_fields,
        TD_rollback_fields]
 QED
 
@@ -497,6 +505,7 @@ QED
 val td_primitives =
   [TD_exec_get_current_context, TD_exec_set_current_context,
    TD_exec_get_tx_params, TD_exec_get_accounts, TD_exec_update_accounts,
+   TD_exec_touch_ripemd_account,
    TD_exec_get_tStorage, TD_exec_set_tStorage, TD_exec_get_original,
    TD_exec_get_gas_left, TD_exec_get_callee, TD_exec_get_caller,
    TD_exec_get_value, TD_exec_get_output_to, TD_exec_get_return_data,

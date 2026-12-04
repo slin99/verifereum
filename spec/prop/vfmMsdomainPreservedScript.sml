@@ -105,6 +105,12 @@ Proof
   rw[set_rollback_def, return_def]
 QED
 
+Theorem SND_touch_ripemd_account_msdomain[simp]:
+  ∀a value s. (SND (touch_ripemd_account a value s)).msdomain = s.msdomain
+Proof
+  rw[touch_ripemd_account_def, return_def]
+QED
+
 Theorem SND_pop_and_incorporate_context_msdomain[simp]:
   ∀b s. (SND (pop_and_incorporate_context b s)).msdomain = s.msdomain
 Proof

@@ -357,6 +357,12 @@ Proof
   rw[memory_expansion_info_def, LET_THM] >> ptx_tac
 QED
 
+Theorem preserves_txParams_touch_ripemd_account[simp]:
+  preserves_txParams (touch_ripemd_account a value)
+Proof
+  rw[preserves_txParams_def, touch_ripemd_account_def, return_def]
+QED
+
 Theorem preserves_txParams_access_address[simp]:
   preserves_txParams (access_address a)
 Proof

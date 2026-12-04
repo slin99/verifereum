@@ -104,6 +104,7 @@ Theorem original_primitives[local]:
   (!s. (SND (get_accounts s)).originalAccounts = s.originalAccounts) /\
   (!s. (SND (get_rollback s)).originalAccounts = s.originalAccounts) /\
   (!rb s. (SND (set_rollback rb s)).originalAccounts = s.originalAccounts) /\
+  (!a value s. (SND (touch_ripemd_account a value s)).originalAccounts = s.originalAccounts) /\
   (!f s. (SND (update_accounts f s)).originalAccounts = s.originalAccounts) /\
   (!d s. (SND (set_domain d s)).originalAccounts = s.originalAccounts)
 Proof
@@ -111,7 +112,7 @@ Proof
        get_current_context_def, set_current_context_def,
        get_num_contexts_def, push_context_def, pop_context_def,
        get_accounts_def, get_rollback_def, set_rollback_def,
-       update_accounts_def, set_domain_def, COND_RATOR, COND_RAND]
+       update_accounts_def, touch_ripemd_account_def, set_domain_def, COND_RATOR, COND_RAND]
 QED
 
 val original_tac = rpt
@@ -880,7 +881,8 @@ Proof
      then unfold proceed_call's body for each branch. *)
   >> Cases_on `s.contexts` >> gvs[]
   >> qpat_x_assum `proceed_call _ _ _ _ _ _ _ _ _ _ = _` mp_tac
-  >> simp[proceed_call_def, bind_def, ignore_bind_def,
+  >> Cases_on `op = Call ∨ op = StaticCall`
+  >> simp[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def,
           get_rollback_def, read_memory_def, get_caller_def,
           get_value_def, get_static_def, update_accounts_def,
           push_context_def, get_current_context_def, return_def]

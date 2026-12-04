@@ -1,7 +1,7 @@
 (* CALL to arbitrary code, as one SPEC step for the caller: control comes
    back to the caller's frame with the callee's effects confined to the
-   rollback state, msdomain, originalAccounts, logs, refunds and return
-   data. *)
+   rollback state, msdomain, originalAccounts, RIPEMD160 touch marker, logs,
+   refunds and return data. *)
 Theory vfmProgCall
 Ancestors
   vfmProg vfmExecution vfmExecutionProp vfmContext vfmConstants vfmState
@@ -298,13 +298,19 @@ Theorem proceed_call_pair[local]:
   in (INL (), s with <|
     contexts := (initial_context callee code
       (op = StaticCall \/ c.msgParams.static) output tx,s.rollback)::(c,cb)::cs;
-    rollback := s.rollback with accounts updated_by
-      (if op <> CallCode /\ 0 < value then transfer_value sender addr value else I)
+    rollback := s.rollback with <|
+      accounts updated_by
+        (if op <> CallCode /\ 0 < value then transfer_value sender addr value else I)
+    |>;
+    ripemdTouched := (s.ripemdTouched \/
+      ((op = Call \/ op = StaticCall) /\ addr = 3w /\ value = 0 /\
+       account_empty (lookup_account addr s.rollback.accounts)))
   |>)
 Proof
   strip_tac >> Cases_on `op <> CallCode /\ 0 < value` >>
+  Cases_on `op = Call \/ op = StaticCall` >>
   simp[proceed_call_def, get_rollback_def, read_memory_def,
-       get_current_context_def, update_accounts_def,
+       get_current_context_def, update_accounts_def, touch_ripemd_account_def,
        get_caller_def, get_value_def, get_static_def, push_context_def,
        bind_def, ignore_bind_def, return_def] >>
   simp[execution_state_component_equality, rollback_state_component_equality]
@@ -778,20 +784,22 @@ Theorem call_stipend_prefix_proceed_zero[local]:
     call_stipend_prefix n A D oa t
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `op = Call \/ op = StaticCall` >>
   `s.contexts <> []` by metis_tac[call_stipend_prefix_head] >>
   qpat_x_assum `proceed_call _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[proceed_call_def, get_rollback_def, read_memory_def,
        get_current_context_def, get_caller_def, get_value_def, get_static_def,
-       push_context_def, bind_def, ignore_bind_def, return_def] >>
+       push_context_def, touch_ripemd_account_def,
+       bind_def, ignore_bind_def, return_def] >>
   qmatch_goalsub_abbrev_tac `(if _ then _ else _) pushed` >>
   `call_stipend_prefix n A D oa pushed` by
     (simp[Abbr `pushed`] >>
      qmatch_goalsub_abbrev_tac `CONS (child,s.rollback)` >>
-     `s with contexts updated_by CONS (child,s.rollback) =
-      s with contexts := (child,s.rollback)::s.contexts` by
-       simp[execution_state_component_equality] >>
-     pop_assum (fn th => rewrite_tac[th]) >>
-     irule call_stipend_prefix_push >> simp[Abbr `child`, initial_context_def, initial_msg_params_def]) >>
+     `call_stipend_prefix n A D oa
+        (s with contexts := (child,s.rollback)::s.contexts)` suffices_by
+       simp[call_stipend_prefix_def, call_footprint_def] >>
+     irule call_stipend_prefix_push >>
+     simp[Abbr `child`, initial_context_def, initial_msg_params_def]) >>
   IF_CASES_TAC >> simp[return_def] >> strip_tac >> gvs[] >>
   drule_all call_stipend_prefix_precompiles >> simp[]
 QED
@@ -1493,6 +1501,8 @@ Theorem caller_observation_frame:
   (HasRollback ∉ dom ⇒ (SND r').rollback = (SND r).rollback) ∧
   (HasOriginalAccounts ∉ dom ⇒
     (SND r').originalAccounts = (SND r).originalAccounts) ∧
+  (HasRipemdTouched ∉ dom ⇒
+    (SND r').ripemdTouched = (SND r).ripemdTouched) ∧
   (HasMsdomain ∉ dom ⇒ (SND r').msdomain = (SND r).msdomain)
   ⇒ evm2set_without dom r' = evm2set_without dom r
 Proof
@@ -1554,6 +1564,7 @@ Theorem SPEC_Call_any:
    evm_Memory m * evm_Rollback rb * evm_Msdomain d * evm_ReturnData rd *
    evm_Exception e * evm_AddRefund ar * evm_SubRefund sr * evm_Logs l *
    evm_OriginalAccounts oa *
+   evm_RipemdTouched rt *
    cond (6 + vOff ≤ LENGTH ss ∧
          vOff = (if call_has_value call_inst then 1 else 0) ∧
          ISL e ∧
@@ -1581,7 +1592,7 @@ Theorem SPEC_Call_any:
          ¬fIN addr precompile_addresses ∧
          d = Collect dd))
   {(pc,call_inst)}
-  (SEP_EXISTS success out gasLeft calleeLogs calleeAr calleeSr rb' dd' oa'.
+  (SEP_EXISTS success out gasLeft calleeLogs calleeAr calleeSr rb' dd' oa' rt'.
    evm_Stack (b2w success :: DROP (6 + vOff) ss) *
    evm_PC (SUC pc) *
    evm_GasUsed (g + gasCost - gasLeft) *
@@ -1593,6 +1604,7 @@ Theorem SPEC_Call_any:
    evm_SubRefund (sr + if success then calleeSr else 0) *
    evm_Logs (l ++ if success then calleeLogs else []) *
    evm_OriginalAccounts oa' *
+   evm_RipemdTouched rt' *
    cond (gasLeft ≤ calleeGas ∧ (¬success ⇒ rb' = newRb)))
 Proof
   call_spec_entry_tac >>
@@ -1603,7 +1615,7 @@ QED
 Resume SPEC_Call_any[post]:
   call_spec_post_tac
     [`success`,`out`,`gasLeft`,`cc.logs`,`cc.addRefund`,`cc.subRefund`,
-     `t'.rollback`,`dd'`,`t'.originalAccounts`]
+     `t'.rollback`,`dd'`,`t'.originalAccounts`,`t'.ripemdTouched`]
 QED
 
 Resume SPEC_Call_any[frame]:
@@ -1621,6 +1633,7 @@ Theorem SPEC_Call_stipend:
   (evm_Stack ss * evm_PC pc * evm_GasUsed g * evm_MsgParams p *
    evm_Memory m * evm_Rollback rb * evm_Msdomain d * evm_ReturnData rd *
    evm_Exception e * evm_AddRefund ar * evm_SubRefund sr * evm_Logs l *
+   evm_RipemdTouched rt *
    cond (6 + vOff ≤ LENGTH ss ∧
          vOff = (if call_has_value call_inst then 1 else 0) ∧
          ISL e ∧
@@ -1649,7 +1662,7 @@ Theorem SPEC_Call_stipend:
          d = Collect dd ∧
          calleeGas ≤ call_stipend))
   {(pc,call_inst)}
-  (SEP_EXISTS success out gasLeft calleeLogs calleeAr calleeSr rb' dd'.
+  (SEP_EXISTS success out gasLeft calleeLogs calleeAr calleeSr rb' dd' rt'.
    evm_Stack (b2w success :: DROP (6 + vOff) ss) *
    evm_PC (SUC pc) *
    evm_GasUsed (g + gasCost - gasLeft) *
@@ -1660,6 +1673,7 @@ Theorem SPEC_Call_stipend:
    evm_AddRefund (ar + if success then calleeAr else 0) *
    evm_SubRefund (sr + if success then calleeSr else 0) *
    evm_Logs (l ++ if success then calleeLogs else []) *
+   evm_RipemdTouched rt' *
    cond (gasLeft ≤ calleeGas ∧
          (if success then
             rb'.accounts =
@@ -1677,7 +1691,7 @@ QED
 Resume SPEC_Call_stipend[post]:
   call_spec_post_tac
     [`success`,`out`,`gasLeft`,`cc.logs`,`cc.addRefund`,`cc.subRefund`,
-     `t'.rollback`,`dd'`]
+     `t'.rollback`,`dd'`,`t'.ripemdTouched`]
 QED
 
 Resume SPEC_Call_stipend[frame]:

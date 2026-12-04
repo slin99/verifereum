@@ -49,6 +49,7 @@ Proof
   (* get_rollback captures s.rollback. *)
   >> simp[bind_def, get_rollback_def, return_def]
   >> simp[read_memory_def, bind_def, return_def, get_current_context_def]
+  >> ONCE_REWRITE_TAC[GSYM vfmExecutionPropTheory.ignore_bind_assoc]
   >> qmatch_goalsub_abbrev_tac `ignore_bind g`
   >> simp[ignore_bind_def, Once bind_def]
   >> TOP_CASE_TAC
@@ -62,6 +63,7 @@ Proof
           >> fs[preserves_storage_def] >> first_x_assum drule >>
           rw[lookup_storage_def] >> gvs[FUN_EQ_THM])
   >> `ISL q` by (gvs[Abbr`g`,AllCaseEqs(),COND_RATOR,return_def,
+                     touch_ripemd_account_def, ignore_bind_def, bind_def,
                      update_accounts_def])
   >> TOP_CASE_TAC >> gvs[]
   >> rewrite_tac[Once bind_def]
@@ -153,6 +155,7 @@ Proof
   >> simp[proceed_call_def]
   >> simp[bind_def, get_rollback_def, return_def]
   >> simp[read_memory_def, bind_def, return_def, get_current_context_def]
+  >> ONCE_REWRITE_TAC[GSYM vfmExecutionPropTheory.ignore_bind_assoc]
   >> qmatch_goalsub_abbrev_tac `ignore_bind g`
   >> simp[ignore_bind_def, Once bind_def]
   >> TOP_CASE_TAC
@@ -160,8 +163,11 @@ Proof
   (* g preserves contexts and accesses. *)
   >> `s1.contexts = s.contexts ∧
       toSet s.rollback.accesses.storageKeys ⊆ toSet s1.rollback.accesses.storageKeys`
-      by (simp[Abbr`g`] >> gvs[COND_RATOR,AllCaseEqs(),update_accounts_def, return_def])
+      by (simp[Abbr`g`] >> gvs[COND_RATOR,AllCaseEqs(),update_accounts_def,
+                              touch_ripemd_account_def, ignore_bind_def, bind_def,
+                              return_def])
   >> `ISL q` by (gvs[Abbr`g`,AllCaseEqs(),COND_RATOR,return_def,
+                     touch_ripemd_account_def, ignore_bind_def, bind_def,
                      update_accounts_def])
   >> TOP_CASE_TAC >> gvs[]
   >> rewrite_tac[Once bind_def]
@@ -1321,15 +1327,18 @@ Proof
   >> simp[proceed_call_def]
   >> simp[bind_def, get_rollback_def, return_def]
   >> simp[read_memory_def, bind_def, return_def, get_current_context_def]
+  >> ONCE_REWRITE_TAC[GSYM vfmExecutionPropTheory.ignore_bind_assoc]
   >> qmatch_goalsub_abbrev_tac `ignore_bind g`
   >> simp[ignore_bind_def, Once bind_def]
   >> TOP_CASE_TAC
   >> qmatch_asmsub_rename_tac `g s = (q, s1)`
   >> `s1.contexts = s.contexts`
       by (simp[Abbr`g`] >> gvs[COND_RATOR, AllCaseEqs(),
-                                 update_accounts_def, return_def])
+                                 update_accounts_def, touch_ripemd_account_def,
+                                 ignore_bind_def, bind_def, return_def])
   >> `ISL q`
       by (gvs[Abbr`g`, AllCaseEqs(), COND_RATOR, return_def,
+              touch_ripemd_account_def, ignore_bind_def, bind_def,
               update_accounts_def])
   >> TOP_CASE_TAC >> gvs[]
   >> rewrite_tac[Once bind_def]

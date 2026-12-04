@@ -57,6 +57,15 @@ correctly signed authorization with a matching nonce of 2⁶⁴ − 1 decodes bu
 leaves account state, accesses, and refund unchanged. These are numeric-bound
 regressions, not leading-zero integer canonicality checks.
 
+## Focused RIPEMD touch regressions
+
+`holbuild build vfmRipemdTouchTheory` checks the historical address-3
+zero-value touch across precompile OOG, nested/top-level rollback and system
+finalization. Signed geth-reference cases include positive-value OOG/revert
+and ordinary-address controls. A direct system-origin call preserves the
+address-3 storage; internal calls still install the marker. This root-integrated
+fix intentionally adds no generic touched-account cleanup.
+
 ## Fixtures
 
 The EEST release is `fixtures_version` in `vfmTestAuxLib.sml` (currently

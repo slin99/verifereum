@@ -290,6 +290,32 @@ Definition update_accounts_def:
     s with rollback updated_by (λr. r with accounts updated_by f)
 End
 
+(* Only an empty RIPEMD account receiving zero installs this non-rollback
+   marker. Positive transfers must not acquire it, even if later reverted. *)
+Definition touch_ripemd_account_def:
+  touch_ripemd_account a (value:num) s =
+    return () (s with ripemdTouched :=
+      (s.ripemdTouched ∨
+       (a = 3w ∧ value = 0 ∧ account_empty (lookup_account a s.rollback.accounts))))
+End
+
+Theorem touch_ripemd_account_other[simp]:
+  a ≠ 3w ⇒ touch_ripemd_account a value s = (INL (), s)
+Proof
+  simp[touch_ripemd_account_def, return_def]
+QED
+
+Theorem touch_ripemd_account_nonprecompile[simp]:
+  ¬fIN a precompile_addresses ⇒
+  touch_ripemd_account a value s = (INL (), s)
+Proof
+  strip_tac >> irule touch_ripemd_account_other >>
+  CCONTR_TAC >> gvs[] >>
+  pop_assum mp_tac >>
+  simp[precompile_addresses_def, finite_setTheory.fIN_fset_ABS] >>
+  EVAL_TAC
+QED
+
 Definition get_tStorage_def:
   get_tStorage s = return s.rollback.tStorage s
 End
@@ -1058,6 +1084,7 @@ Definition step_self_destruct_def:
                      then self_destruct_new_account_cost else 0;
     consume_gas $ static_gas SelfDestruct + zero_warm accessCost + transferCost;
     assert_not_static;
+    touch_ripemd_account address balance;
     update_accounts $ transfer_value senderAddress address balance;
     original <- get_original;
     originalContract <<- lookup_account senderAddress original;
@@ -1490,6 +1517,7 @@ Definition proceed_call_def:
     outputTo = do
     rollback <- get_rollback;
     data <- read_memory argsOffset argsSize;
+    if op = Call ∨ op = StaticCall then touch_ripemd_account address value else return ();
     if op ≠ CallCode (* otherwise to := sender *) ∧ 0 < value then
       update_accounts $ transfer_value sender address value
     else return ();
@@ -1834,6 +1862,24 @@ Definition process_deletions_def:
   process_deletions as (update_account a empty_account_state acc)
 End
 
+(* This cleanup is deliberately restricted to the historical address-3
+   exception, and runs after rollback selection and ordinary deletions. *)
+Definition process_ripemd_touch_def:
+  process_ripemd_touch touched accounts =
+    if touched ∧ account_empty (lookup_account 3w accounts)
+    then update_account 3w empty_account_state accounts else accounts
+End
+
+Theorem lookup_account_process_ripemd_touch:
+  lookup_account a (process_ripemd_touch touched accounts) =
+    if touched ∧ a = 3w ∧ account_empty (lookup_account a accounts)
+    then empty_account_state else lookup_account a accounts
+Proof
+  Cases_on `a = 3w` >>
+  rw[process_ripemd_touch_def, vfmStateTheory.lookup_account_def,
+     vfmStateTheory.update_account_def, combinTheory.APPLY_UPDATE_THM]
+QED
+
 (* Gas charged and the two credits, before any account is updated. *)
 Definition transaction_gas_accounting_def:
   transaction_gas_accounting gasPrice baseFee txGasLimit floorCost
@@ -1874,7 +1920,7 @@ Definition post_transaction_accounting_def:
               result := result;
               output := returnData;
               domain := t.msdomain |> in
-  (tr, newAccounts)
+  (tr, process_ripemd_touch t.ripemdTouched newAccounts)
 End
 
 Definition run_create_def:
@@ -1886,7 +1932,8 @@ Definition run_create_def:
     let ctxt = FST crb in
     let calleeAddress = ctxt.msgParams.callee in
     if IS_SOME tx.to then
-      INR $ (s.rollback.accounts, s with rollback updated_by
+      let touched = SND (touch_ripemd_account calleeAddress tx.value s) in
+      INR $ (s.rollback.accounts, touched with rollback updated_by
                                    (λr. r with accounts updated_by
              transfer_value tx.from calleeAddress tx.value),
              if fIN calleeAddress precompile_addresses
@@ -1929,6 +1976,7 @@ Definition run_transaction_def:
 End
 
 (* No transaction admission, intrinsic gas, nonce increment or fee settlement.
+   The system origin skips the outer value transfer/touch; internal calls do not.
    Only delegated code starts warm. Domain errors are evaluator failures even
    for unchecked calls; ordinary EVM failures roll back their account changes. *)
 Definition run_system_transaction_def:
@@ -1946,7 +1994,8 @@ Definition run_system_transaction_def:
   let ctxt = initial_context target code F empty_return_destination tx in
   let st = <| contexts := [(ctxt, rb)];
               txParams := initial_tx_params chainId prevHashes blk tx 0;
-              rollback := rb; originalAccounts := accounts; msdomain := dom |> in
+              rollback := rb; originalAccounts := accounts;
+              ripemdTouched := F; msdomain := dom |> in
   let check_domain = do
     domain_check (INL target)
       (λd. fIN target d.addresses)
@@ -1965,9 +2014,10 @@ Definition run_system_transaction_def:
            (case s.contexts of
               [(c, _)] =>
                 SOME (c.returnData,
-                      if e = NONE then
-                        process_deletions s.rollback.toDelete s.rollback.accounts
-                      else accounts,
+                      process_ripemd_touch s.ripemdTouched
+                        (if e = NONE then
+                           process_deletions s.rollback.toDelete s.rollback.accounts
+                         else accounts),
                       s.msdomain)
             | _ => NONE)
        | _ => NONE)

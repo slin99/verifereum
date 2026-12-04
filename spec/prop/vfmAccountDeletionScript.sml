@@ -224,6 +224,8 @@ Proof
   irule (SRULE [] deletion_rel_ignore_bind_exact) >>
   simp[cp_deletion_exact] >>
   irule (SRULE [] deletion_rel_ignore_bind_exact) >>
+  simp[cp_deletion_exact] >>
+  irule (SRULE [] deletion_rel_ignore_bind_exact) >>
   simp[update_accounts_deletion_exact] >>
   irule (SRULE [] deletion_rel_bind_get_original) >>
   rpt gen_tac >> simp[] >> strip_tac >>
@@ -360,7 +362,8 @@ Theorem proceed_call_deletion_projections:
   t.originalAccounts = s.originalAccounts
 Proof
   strip_tac >> qhdtm_x_assum `proceed_call` mp_tac >>
-  simp[proceed_call_def, bind_def, ignore_bind_def, get_rollback_def,
+  Cases_on `op = Call ∨ op = StaticCall` >>
+  simp[proceed_call_def, touch_ripemd_account_def, bind_def, ignore_bind_def, get_rollback_def,
        read_memory_def, get_current_context_def, return_def] >>
   Cases_on `op ≠ CallCode ∧ 0 < value` >>
   simp[update_accounts_def, return_def, get_caller_def, get_value_def,

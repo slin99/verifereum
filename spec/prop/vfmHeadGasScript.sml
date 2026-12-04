@@ -294,6 +294,13 @@ Proof
   >> gvs[]
 QED
 
+Theorem touch_ripemd_account_preserves_head_gas_mono[simp]:
+  preserves_head_gas_mono (touch_ripemd_account a value)
+Proof
+  rw[preserves_head_gas_mono_def, preserves_def, head_gas_mono_rel_def,
+     touch_ripemd_account_def, return_def]
+QED
+
 Theorem access_address_preserves_head_gas_mono[simp]:
   preserves_head_gas_mono (access_address a)
 Proof

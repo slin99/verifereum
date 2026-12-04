@@ -408,6 +408,17 @@ Proof
   rw[return_def, ignores_extra_domain_def]
 QED
 
+Theorem touch_ripemd_account_ignores_extra_domain[simp]:
+  ignores_extra_domain (touch_ripemd_account a value)
+Proof
+  rw[touch_ripemd_account_def, ignores_extra_domain_def,
+     ignores_extra_domain_pred_def, return_def]
+  >> gvs[domain_compatible_def, states_agree_modulo_accounts_def,
+         rollback_states_agree_modulo_accounts_def,
+         rollback_state_component_equality, domain_accounts_def]
+  >> every_case_tac >> gvs[]
+QED
+
 val tac = rpt (
   (irule bind_ignores_extra_domain \\ rw[]) ORELSE
   (irule ignore_bind_ignores_extra_domain \\ rw[])
@@ -1544,6 +1555,7 @@ Theorem self_destruct_helper:
     consume_gas
       (static_gas SelfDestruct + zero_warm accessCost + transferCost);
     assert_not_static;
+    touch_ripemd_account address balance;
     update_accounts (transfer_value senderAddress address balance);
     original <- get_original;
     originalContract <<- lookup_account senderAddress original;
@@ -1568,6 +1580,7 @@ Theorem self_destruct_helper:
     consume_gas
       (static_gas SelfDestruct + zero_warm accessCost + transferCost);
     assert_not_static;
+    touch_ripemd_account address balance;
     update_accounts (transfer_value senderAddress address balance);
     original <- get_original;
     originalContract <<- lookup_account senderAddress original;
@@ -1582,7 +1595,7 @@ Theorem self_destruct_helper:
   od
 Proof
   rw[FUN_EQ_THM, bind_def, ignore_bind_def,
-     assert_not_static_def, update_accounts_def,
+     assert_not_static_def, touch_ripemd_account_def, update_accounts_def,
      return_def, fail_def, consume_gas_def, get_original_def,
      update_accounts_def, get_static_def, get_current_context_def,
      set_current_context_def, assert_def, get_accounts_def]
@@ -1696,7 +1709,9 @@ Proof
       simp[Abbr`a1`,Abbr`a2`]
       \\ gvs[fIN_IN, accounts_agree_modulo_storage_def,
              account_state_component_equality, account_empty_def])
-    \\ simp[Abbr`lhs`] )
+    \\ simp[Abbr`lhs`]
+    \\ gvs[fIN_IN, accounts_agree_modulo_storage_def,
+           account_state_component_equality, lookup_account_def] )
   \\ qx_gen_tac`balance`
   \\ simp[ignore_bind_def]
   \\ irule ignores_extra_domain_imp_pred_bind \\ simp[]
@@ -1716,6 +1731,9 @@ Proof
     \\ simp[assert_not_static_def, bind_def, ignore_bind_def, get_current_context_def,
             assert_def, get_static_def, return_def, fail_def,
             set_current_context_def])
+  \\ irule ignores_extra_domain_imp_pred_bind \\ simp[]
+  \\ reverse conj_tac
+  >- (rw[touch_ripemd_account_def, return_def])
   \\ irule ignores_extra_domain_imp_pred_bind \\ simp[]
   \\ reverse conj_tac
   >- (
@@ -2071,6 +2089,7 @@ Proof
     \\ irule FST_bind_eq \\ simp[] \\ rpt gen_tac \\ strip_tac
     \\ irule FST_bind_eq \\ simp[] \\ rpt gen_tac \\ strip_tac
     \\ irule FST_bind_eq \\ simp[] \\ rpt gen_tac \\ strip_tac
+    \\ irule FST_bind_eq \\ simp[] \\ rpt gen_tac \\ strip_tac
     \\ simp[bind_def, push_context_def, return_def, COND_RATOR]
     \\ qmatch_goalsub_abbrev_tac`cc,x`
     \\ IF_CASES_TAC \\ gs[]
@@ -2087,7 +2106,8 @@ Proof
     >- (
        gvs[Abbr`s1`,get_static_def,bind_def,CaseEq"prod",CaseEq"sum",return_def,
            get_current_context_def,CaseEq"bool",fail_def,get_value_def,
-           get_caller_def,COND_RATOR,update_accounts_def,read_memory_def] )
+           get_caller_def,COND_RATOR,update_accounts_def,touch_ripemd_account_def,
+           read_memory_def] )
     \\ strip_tac
     \\ qmatch_goalsub_abbrev_tac`dispatch_precompiles c s2`
     \\ first_x_assum(qspec_then`s2`mp_tac)
@@ -2124,7 +2144,8 @@ Proof
     >- (
        gvs[Abbr`s1`,get_static_def,bind_def,CaseEq"prod",CaseEq"sum",return_def,
            get_current_context_def,CaseEq"bool",fail_def,get_value_def,
-           get_caller_def,COND_RATOR,update_accounts_def,read_memory_def] )
+           get_caller_def,COND_RATOR,update_accounts_def,touch_ripemd_account_def,
+           read_memory_def] )
     \\ strip_tac
     \\ qmatch_goalsub_abbrev_tac`dispatch_precompiles c s2`
     \\ first_x_assum(qspec_then`s2`mp_tac)
@@ -2145,7 +2166,8 @@ Proof
   \\ `s1.msdomain = Enforce d'` by (
        gvs[get_static_def,bind_def,CaseEq"prod",CaseEq"sum",return_def,
            get_current_context_def,CaseEq"bool",fail_def,get_value_def,
-           get_caller_def,COND_RATOR,update_accounts_def,read_memory_def] )
+           get_caller_def,COND_RATOR,update_accounts_def,touch_ripemd_account_def,
+           read_memory_def] )
   \\ simp[states_agree_modulo_accounts_def]
   \\ simp[domain_accounts_def] \\ gs[fIN_IN]
   \\ rw[]
@@ -3116,6 +3138,13 @@ Proof
   \\ gs[domain_has_callee_def]
 QED
 
+Theorem preserves_domain_has_callee_touch_ripemd_account[simp]:
+  preserves_domain_has_callee (K T) (touch_ripemd_account a value)
+Proof
+  rw[touch_ripemd_account_def, preserves_domain_has_callee_def, return_def,
+     domain_has_callee_def]
+QED
+
 Theorem preserves_domain_has_callee_write_storage[simp]:
   preserves_domain_has_callee (K T) (write_storage x y z)
 Proof
@@ -3241,6 +3270,7 @@ Proof
   \\ irule preserves_domain_has_callee_bind \\ simp[] \\ gen_tac
   \\ irule preserves_domain_has_callee_ignore_bind \\ simp[]
   \\ irule preserves_domain_has_callee_bind \\ simp[] \\ gen_tac
+  \\ irule preserves_domain_has_callee_ignore_bind \\ simp[]
   \\ irule preserves_domain_has_callee_ignore_bind \\ simp[]
   \\ irule preserves_domain_has_callee_ignore_bind \\ simp[]
   \\ irule preserves_domain_has_callee_ignore_bind \\ simp[]
@@ -3448,6 +3478,8 @@ Theorem preserves_domain_has_callee_proceed_call[simp]:
            b ∈ toSet d.addresses ∧
            c ∈ toSet d.addresses) ∧
   (∀s. p s ⇒ ∀x. p (SND (update_accounts x s))) ∧
+  (a = Call ∨ a = StaticCall ⇒
+    ∀s. p s ⇒ p (SND (touch_ripemd_account c d s))) ∧
   (∀s. p s ⇒ ∀cr. (FST cr).msgParams.callee ∈ {b;c} ⇒
                    p (s with contexts updated_by CONS cr))
   ⇒
@@ -3457,6 +3489,9 @@ Proof
   \\ simp[proceed_call_def]
   \\ irule preserves_domain_has_callee_bind \\ simp[] \\ gen_tac
   \\ irule preserves_domain_has_callee_bind \\ simp[] \\ gen_tac
+  \\ irule preserves_domain_has_callee_ignore_bind \\ simp[]
+  \\ conj_tac >- (Cases_on `a = Call ∨ a = StaticCall` \\ gvs[return_def])
+  \\ conj_tac >- rw[]
   \\ irule preserves_domain_has_callee_ignore_bind \\ simp[]
   \\ conj_tac >- rw[]
   \\ conj_tac >- rw[]
@@ -3596,7 +3631,7 @@ Proof
   \\ irule preserves_domain_has_callee_bind \\ simp[] \\ gen_tac
   \\ IF_CASES_TAC >- rw[]
   \\ irule preserves_domain_has_callee_proceed_call
-  \\ simp[]
+  \\ simp[touch_ripemd_account_def, return_def]
 QED
 
 Theorem preserves_domain_has_callee_set_original[simp]:
