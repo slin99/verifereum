@@ -215,6 +215,13 @@ Proof
   \\ Cases_on `s.contexts` \\ gvs[]
 QED
 
+Theorem preserves_returndata_bounded_touch_account[simp]:
+  preserves_returndata_bounded (touch_account a)
+Proof
+  irule preserves_returndata_bounded_same
+  \\ rw[touch_account_def, return_def]
+QED
+
 Theorem preserves_returndata_bounded_access[simp]:
   preserves_returndata_bounded (access_address a) ∧
   preserves_returndata_bounded (access_slot x) ∧

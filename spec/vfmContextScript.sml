@@ -67,6 +67,7 @@ Datatype:
    ; tStorage  : transient_storage
    ; accesses  : access_sets
    ; toDelete  : address list
+   ; touched   : address list
    |>
 End
 
@@ -391,7 +392,7 @@ End
 Definition initial_rollback_def:
   initial_rollback accounts accesses =
   <| accounts := accounts; accesses := accesses;
-     tStorage := empty_transient_storage; toDelete := [] |>
+     tStorage := empty_transient_storage; toDelete := []; touched := [] |>
 End
 
 Definition versioned_hash_correct_def:

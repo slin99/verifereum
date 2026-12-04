@@ -762,7 +762,7 @@ Theorem run_create_call:
   ⇒
   run_create dom static chainId prevHashes blk accounts tx =
   SOME (INR (s.rollback.accounts,
-             s with rollback updated_by
+             SND (touch_account callee s) with rollback updated_by
                (λr. r with accounts updated_by
                   transfer_value tx.from callee tx.value),
              NONE))
@@ -939,23 +939,25 @@ Proof
       >- (first_x_assum irule \\ first_x_assum ACCEPT_TAC))
 QED
 
-(* Lemma: post_transaction_accounting preserves accounts for addresses
-   not involved in gas accounting *)
+(* Settlement preserves an uninvolved account only if cleanup cannot reap it. *)
 Theorem post_transaction_accounting_accounts:
   ¬NULL t.contexts ∧
   NULL (TL t.contexts) ∧
   addr ≠ tx.from ∧
   addr ≠ blk.coinBase ∧
-  ¬MEM addr t.rollback.toDelete
+  ¬MEM addr t.rollback.toDelete ∧
+  (¬account_empty (lookup_account addr t.rollback.accounts) ∨
+   ¬MEM addr t.rollback.touched)
   ⇒
   lookup_account addr (SND (post_transaction_accounting blk tx NONE acc t)) =
   lookup_account addr t.rollback.accounts
 Proof
   strip_tac
   \\ ASM_SIMP_TAC std_ss [post_transaction_accounting_def, LET_THM,
-                         pairTheory.UNCURRY,
+                         pairTheory.UNCURRY, lookup_account_process_touched,
                          lookup_account_process_deletions_other,
-                         lookup_account_update_account_other]
+                         lookup_account_update_account_other, MEM]
+  \\ rw[] \\ gvs[]
 QED
 
 (* Helper definitions for gas accounting in bridging theorem *)
@@ -1036,32 +1038,20 @@ QED
 Theorem post_transaction_accounting_success_lookup:
   ~NULL t.contexts /\ NULL (TL t.contexts) ==>
   lookup_account addr (SND (post_transaction_accounting blk tx NONE acc t)) =
-  if MEM addr t.rollback.toDelete then empty_account_state else
-  (lookup_account addr t.rollback.accounts) with balance :=
-    (lookup_account addr t.rollback.accounts).balance +
-    (if addr = tx.from then
-       compute_refund_ether tx.gasLimit tx.gasPrice tx.data
-         (FST (HD t.contexts)).msgParams.gasLimit
-         (FST (HD t.contexts)).gasUsed (FST (HD t.contexts)).addRefund
-         (FST (HD t.contexts)).subRefund t.txParams.authRefund
-     else 0) +
-    (if addr = blk.coinBase then
-       compute_transaction_fee tx.gasLimit tx.gasPrice blk.baseFeePerGas tx.data
-         (FST (HD t.contexts)).msgParams.gasLimit
-         (FST (HD t.contexts)).gasUsed (FST (HD t.contexts)).addRefund
-         (FST (HD t.contexts)).subRefund t.txParams.authRefund
-     else 0)
+  lookup_account addr
+    (process_touched (tx.from :: blk.coinBase :: t.rollback.touched)
+      (process_deletions t.rollback.toDelete
+        (pay_transaction_gas blk tx
+          (FST (HD t.contexts)).msgParams.gasLimit
+          (FST (HD t.contexts)).gasUsed (FST (HD t.contexts)).addRefund
+          (FST (HD t.contexts)).subRefund t.txParams.authRefund t.rollback.accounts)))
 Proof
   strip_tac
   >> ASM_SIMP_TAC std_ss [post_transaction_accounting_def,
-                         transaction_gas_accounting_def, LET_THM,
-                         pairTheory.UNCURRY_DEF]
-  >> Cases_on `MEM addr t.rollback.toDelete`
-  >> ASM_SIMP_TAC std_ss [lookup_account_process_deletions_deleted,
-          lookup_account_process_deletions_other, lookup_account_two_credits,
-          compute_refund_ether_def, compute_transaction_fee_def,
-          compute_total_gas_used_def, compute_tx_gas_used_def,
-          compute_gas_left_def, LET_THM]
+       transaction_gas_accounting_def, pay_transaction_gas_def,
+       compute_refund_ether_def, compute_transaction_fee_def,
+       compute_total_gas_used_def, compute_tx_gas_used_def,
+       compute_gas_left_def, LET_THM, pairTheory.UNCURRY_DEF]
 QED
 
 Theorem transfer_value_zero:
@@ -1077,7 +1067,7 @@ Theorem run_to_run_transaction:
   ¬fIN callee precompile_addresses ∧
   wf_accounts accounts ∧
   initial_state dom F chainId prevHashes blk accounts tx = SOME s ∧
-  run (s with rollback updated_by
+  run (SND (touch_account callee s) with rollback updated_by
        (λr. r with accounts updated_by transfer_value tx.from callee tx.value))
     = SOME rs2 ∧
   (evm_Exception (INR NONE) * evm_ReturnData returnData *
@@ -1094,24 +1084,17 @@ Theorem run_to_run_transaction:
     result.logs = logs ∧
     (∀addr.
        lookup_account addr accounts' =
-       if MEM addr rb.toDelete then empty_account_state else
-       (lookup_account addr rb.accounts) with balance :=
-         (lookup_account addr rb.accounts).balance +
-         (if addr = tx.from then
-            compute_refund_ether tx.gasLimit tx.gasPrice tx.data
-              msgParams.gasLimit gasUsed addRefund subRefund txParams.authRefund
-          else 0) +
-         (if addr = blk.coinBase then
-            compute_transaction_fee tx.gasLimit tx.gasPrice blk.baseFeePerGas
-              tx.data msgParams.gasLimit gasUsed addRefund subRefund
-              txParams.authRefund
-          else 0))
+       lookup_account addr
+         (process_touched (tx.from :: blk.coinBase :: rb.touched)
+           (process_deletions rb.toDelete
+             (pay_transaction_gas blk tx msgParams.gasLimit gasUsed
+               addRefund subRefund txParams.authRefund rb.accounts))))
 Proof
   strip_tac
   \\ simp[run_transaction_def]
   \\ `run_create dom F chainId prevHashes blk accounts tx =
       SOME (INR (s.rollback.accounts,
-                 s with rollback updated_by
+                 SND (touch_account callee s) with rollback updated_by
                    (λr. r with accounts updated_by
                           transfer_value tx.from callee tx.value),
                  NONE))`
@@ -1142,9 +1125,7 @@ Proof
   \\ drule_all post_transaction_accounting_success_lookup
   \\ disch_then (qspecl_then [`tx`, `blk`, `addr`, `s.rollback.accounts`] mp_tac)
   \\ disch_then SUBST1_TAC
-  \\ AP_TERM_TAC
-  \\ qmatch_goalsub_abbrev_tac `_ with balance := balance + refund + fee`
-  \\ simp[NoAsms, account_state_component_equality, AC ADD_ASSOC ADD_COMM]
+  \\ simp[]
 QED
 
 (* Main bridging theorem: connects SPEC to run_transaction for message calls *)
@@ -1158,8 +1139,8 @@ Theorem SPEC_to_run_transaction:
   wf_accounts accounts ∧
   (* initial_state succeeds *)
   initial_state dom F chainId prevHashes blk accounts tx = SOME s ∧
-  (* The state after transfer_value modification satisfies precondition P *)
-  s' = s with rollback updated_by
+  (* The recipient touch and value transfer satisfy precondition P. *)
+  s' = SND (touch_account callee s) with rollback updated_by
        (λr. r with accounts updated_by transfer_value tx.from callee tx.value) ∧
   P (evm2set (INL (), s')) ∧
   (* Postcondition has the required form for successful execution *)
@@ -1175,21 +1156,14 @@ Theorem SPEC_to_run_transaction:
     result.result = NONE ∧
     result.output = returnData ∧
     result.logs = logs ∧
-    (* Fees accumulate at aliased addresses; successful deletions happen last. *)
+    (* Credits precede SELFDESTRUCT deletions and touched-empty cleanup. *)
     (∀addr.
        lookup_account addr accounts' =
-       if MEM addr rb.toDelete then empty_account_state else
-       (lookup_account addr rb.accounts) with balance :=
-         (lookup_account addr rb.accounts).balance +
-         (if addr = tx.from then
-            compute_refund_ether tx.gasLimit tx.gasPrice tx.data
-              msgParams.gasLimit gasUsed addRefund subRefund txParams.authRefund
-          else 0) +
-         (if addr = blk.coinBase then
-            compute_transaction_fee tx.gasLimit tx.gasPrice blk.baseFeePerGas
-              tx.data msgParams.gasLimit gasUsed addRefund subRefund
-              txParams.authRefund
-          else 0))
+       lookup_account addr
+         (process_touched (tx.from :: blk.coinBase :: rb.touched)
+           (process_deletions rb.toDelete
+             (pay_transaction_gas blk tx msgParams.gasLimit gasUsed
+               addRefund subRefund txParams.authRefund rb.accounts))))
 Proof
   strip_tac
   \\ `∃rs2. run s' = SOME rs2 ∧ Q (evm2set rs2)`
@@ -1216,8 +1190,9 @@ Theorem post_transaction_accounting_failure:
       (FST (HD t.contexts)).msgParams.gasLimit (FST (HD t.contexts)).gasUsed
       0 0 t.txParams.authRefund /\
   SND (post_transaction_accounting blk tx (SOME e) acc t) =
-  pay_transaction_gas blk tx (FST (HD t.contexts)).msgParams.gasLimit
-    (FST (HD t.contexts)).gasUsed 0 0 t.txParams.authRefund acc
+  process_touched [tx.from; blk.coinBase]
+    (pay_transaction_gas blk tx (FST (HD t.contexts)).msgParams.gasLimit
+      (FST (HD t.contexts)).gasUsed 0 0 t.txParams.authRefund acc)
 Proof
   strip_tac
   \\ simp[post_transaction_accounting_def, transaction_gas_accounting_def,
@@ -1232,7 +1207,7 @@ Theorem run_to_run_transaction_failure:
   tx.to = SOME callee ∧
   ¬fIN callee precompile_addresses ∧
   initial_state dom F chainId prevHashes blk accounts tx = SOME s ∧
-  run (s with rollback updated_by
+  run (SND (touch_account callee s) with rollback updated_by
        (λr. r with accounts updated_by transfer_value tx.from callee tx.value))
     = SOME rs2 ∧
   (evm_Exception (INR (SOME e)) * evm_ReturnData returnData *
@@ -1249,14 +1224,15 @@ Theorem run_to_run_transaction_failure:
       compute_total_gas_used tx.gasLimit tx.data msgParams.gasLimit gasUsed
         0 0 txParams.authRefund ∧
     accounts' =
-      pay_transaction_gas blk tx msgParams.gasLimit gasUsed 0 0
-        txParams.authRefund s.rollback.accounts
+      process_touched [tx.from; blk.coinBase]
+        (pay_transaction_gas blk tx msgParams.gasLimit gasUsed 0 0
+          txParams.authRefund s.rollback.accounts)
 Proof
   strip_tac
   \\ simp[run_transaction_def]
   \\ `run_create dom F chainId prevHashes blk accounts tx =
       SOME (INR (s.rollback.accounts,
-                 s with rollback updated_by
+                 SND (touch_account callee s) with rollback updated_by
                    (λr. r with accounts updated_by
                           transfer_value tx.from callee tx.value),
                  NONE))`
@@ -1283,14 +1259,14 @@ Proof
 QED
 
 (* Bridging theorem for a message call that reverts or halts exceptionally:
-   the call's effects, value transfer included, are undone, and only the fee
-   accounting touches the accounts left by initial_state. *)
+   ordinary call effects revert; only settlement touches determine final
+   touched-empty cleanup of the accounts left by initial_state. *)
 Theorem SPEC_to_run_transaction_failure:
   SPEC EVM_MODEL P {} Q ∧
   tx.to = SOME callee ∧
   ¬fIN callee precompile_addresses ∧
   initial_state dom F chainId prevHashes blk accounts tx = SOME s ∧
-  s' = s with rollback updated_by
+  s' = SND (touch_account callee s) with rollback updated_by
        (λr. r with accounts updated_by transfer_value tx.from callee tx.value) ∧
   P (evm2set (INL (), s')) ∧
   Q = evm_Exception (INR (SOME e)) * evm_ReturnData returnData *
@@ -1307,8 +1283,9 @@ Theorem SPEC_to_run_transaction_failure:
       compute_total_gas_used tx.gasLimit tx.data msgParams.gasLimit gasUsed
         0 0 txParams.authRefund ∧
     accounts' =
-      pay_transaction_gas blk tx msgParams.gasLimit gasUsed 0 0
-        txParams.authRefund s.rollback.accounts
+      process_touched [tx.from; blk.coinBase]
+        (pay_transaction_gas blk tx msgParams.gasLimit gasUsed 0 0
+          txParams.authRefund s.rollback.accounts)
 Proof
   strip_tac
   \\ `∃rs2. run s' = SOME rs2 ∧ Q (evm2set rs2)`
@@ -4570,10 +4547,12 @@ Theorem SPEC_Call:
    evm_hide_Parsed (all_pcs DIFF FDOM new_parsed) *
    evm_Contexts ((caller,cb) :: cs) *
    evm_CachedRB newRb *
-   evm_Rollback (newRb with accounts updated_by
-                 (if call_inst ≠ CallCode ∧ 0 < value
-                  then transfer_value p.callee addr value
-                  else I)) *
+   evm_Rollback (newRb with <|
+     touched := if call_inst = Call ∨ call_inst = StaticCall
+                then addr :: newRb.touched else newRb.touched;
+     accounts updated_by
+       (if call_inst ≠ CallCode ∧ 0 < value
+        then transfer_value p.callee addr value else I) |>) *
    evm_Msdomain newDom *
    evm_Exception (INL ()) *
    evm_ReturnData [])
@@ -4644,7 +4623,23 @@ Proof
          get_num_contexts_def,abort_unuse_def,unuse_gas_def,assert_def,
          push_stack_def,inc_pc_def, inc_pc_or_jump_def,Abbr`c`,
          proceed_call_def,get_rollback_def,read_memory_def]
-  \\ pop_assum kall_tac \\ qunabbrev_tac`b` \\ qunabbrev_tac`a`
+  \\ pop_assum kall_tac \\ qunabbrev_tac `b` \\ qunabbrev_tac `a`
+  \\ qmatch_asmsub_abbrev_tac
+       `(if call_inst = Call ∨ call_inst = StaticCall then touch_account addr
+         else return ()) s2`
+  \\ Q.SUBGOAL_THEN
+       `(if call_inst = Call ∨ call_inst = StaticCall then touch_account addr
+         else return ()) s2 =
+        (INL (), s2 with rollback := (s2.rollback with touched :=
+          (if call_inst = Call ∨ call_inst = StaticCall
+           then addr :: s2.rollback.touched else s2.rollback.touched)))`
+       assume_tac
+  >- (rw[touch_account_def,return_def,execution_state_component_equality,
+         rollback_state_component_equality])
+  \\ qpat_x_assum
+       `(if _ then touch_account _ else _) _ = _`
+       (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]))
+  \\ gvs[Abbr`s2`]
   \\ qmatch_asmsub_abbrev_tac`(COND a b c) (s1:execution_state)`
   \\ qmatch_goalsub_abbrev_tac`_ with accounts updated_by f`
   \\ Q.SUBGOAL_THEN `(COND a b c) s1 = update_accounts f s1` assume_tac
@@ -4886,15 +4881,20 @@ Theorem proceed_call_precompile_success:
       c.addRefund = 0 /\ c.subRefund = 0 /\
       proceed_call op sender addr value argsOffset argsSize code stipend outputTo s =
         (INR NONE, s with <|
-          rollback := rb with accounts updated_by
-            (if op <> CallCode /\ 0 < value
-             then transfer_value sender addr value else I);
+          rollback := rb with <|
+            touched := if op = Call ∨ op = StaticCall
+                       then addr :: rb.touched else rb.touched;
+            accounts updated_by
+              (if op <> CallCode /\ 0 < value
+               then transfer_value sender addr value else I) |>;
           contexts := (c,rb)::(parent,prb)::rest |> )
 Proof
   strip_tac >>
   Cases_on `op <> CallCode /\ 0 < value` >>
+  Cases_on `op = Call ∨ op = StaticCall` >>
   simp[proceed_call_def, get_rollback_def, read_memory_def,
        update_accounts_def, get_caller_def, get_value_def, get_static_def,
+       touch_account_def,
        get_current_context_def, push_context_def,
        bind_def, ignore_bind_def, return_def] >>
   qmatch_goalsub_abbrev_tac `CONS (ctxt,rb)` >>
@@ -4981,9 +4981,12 @@ Theorem step_precompile_success_exact:
         (ctxt with <|gasUsed := pg; returnData := out|>,crb)::rest)) ==>
   step s =
     (INL (),s with <|
-      rollback := newRb with accounts updated_by
-        (if op <> CallCode /\ 0 < value
-         then transfer_value p.callee addr value else I);
+      rollback := newRb with <|
+        touched := if op = Call ∨ op = StaticCall
+                   then addr :: newRb.touched else newRb.touched;
+        accounts updated_by
+          (if op <> CallCode /\ 0 < value
+           then transfer_value p.callee addr value else I) |>;
       msdomain := newDom;
       contexts := (caller with <|
         stack := 1w::DROP (6 + vOff) ss; pc := pc + 1;
@@ -5115,10 +5118,12 @@ Theorem SPEC_Call_precompile:
   (evm_Stack (1w :: DROP (6 + vOff) ss) * evm_PC (pc + 1) *
    evm_GasUsed (g + gasCost - (stipend - pg)) * evm_MsgParams p *
    evm_Memory (buffer_write retOffset (TAKE retSize out) em) *
-   evm_Rollback (newRb with accounts updated_by
-                 (if call_inst ≠ CallCode ∧ 0 < value
-                  then transfer_value p.callee addr value
-                  else I)) *
+   evm_Rollback (newRb with <|
+     touched := if call_inst = Call ∨ call_inst = StaticCall
+                then addr :: newRb.touched else newRb.touched;
+     accounts updated_by
+       (if call_inst ≠ CallCode ∧ 0 < value
+        then transfer_value p.callee addr value else I) |>) *
    evm_Msdomain newDom * evm_ReturnData out *
    evm_JumpDest j * evm_Exception e * evm_CachedRB cb * evm_Contexts cs *
    evm_AddRefund ar * evm_SubRefund sr * evm_Logs l)
@@ -5592,8 +5597,10 @@ Theorem SPEC_SelfDestruct_outermost:
          gasCost = static_gas SelfDestruct +
                    zero_warm (access_cost rb addr) + transferCost ∧
          g + gasCost ≤ p.gasLimit ∧
-         rb1 = (accesses_add addr rb with accounts updated_by
-                  transfer_value p.callee addr sender.balance) ∧
+         rb1 = (accesses_add addr rb with <|
+                  touched := addr :: rb.touched;
+                  accounts updated_by
+                    transfer_value p.callee addr sender.balance |>) ∧
          rb2 = (if account_empty (lookup_account p.callee orig)
                 then rb1 with <| accounts updated_by
                                    update_account p.callee
@@ -5619,6 +5626,7 @@ Proof
          set_current_context_def,access_address_split,get_callee_def,
          set_return_data_def,get_accounts_def,consume_gas_def,
          assert_not_static_def,get_static_def,update_accounts_def,
+         touch_account_def,
          get_original_def,add_to_delete_def,finish_def,HD_TAKE]
   \\ Cases_on`account_empty (lookup_account (FST h).msgParams.callee
                                              (SND r).originalAccounts)`
@@ -5629,6 +5637,8 @@ Proof
          get_current_context_def,reraise_def,handle_exception_def,
          get_num_contexts_def,consume_gas_def,assert_def,
          set_current_context_def,CaseEq"prod",CaseEq"sum"]
+  \\ (conj_tac >-
+       simp[accesses_add_def, rollback_state_component_equality])
   \\ (conj_tac >-
        (qpat_x_assum ‘_ = {_}’ $ rewrite_tac o single o GSYM
         \\ fs [EXTENSION] \\ rw [] \\ eq_tac \\ rw []))
@@ -5657,8 +5667,10 @@ Theorem SPEC_SelfDestruct_inner:
          gasCost = static_gas SelfDestruct +
                    zero_warm (access_cost rb addr) + transferCost ∧
          g + gasCost ≤ p.gasLimit ∧
-         rb1 = (accesses_add addr rb with accounts updated_by
-                  transfer_value p.callee addr sender.balance) ∧
+         rb1 = (accesses_add addr rb with <|
+                  touched := addr :: rb.touched;
+                  accounts updated_by
+                    transfer_value p.callee addr sender.balance |>) ∧
          rb2 = (if account_empty (lookup_account p.callee orig)
                 then rb1 with <| accounts updated_by
                                    update_account p.callee
@@ -5721,6 +5733,7 @@ Proof
          set_current_context_def,access_address_split,get_callee_def,
          set_return_data_def,get_accounts_def,consume_gas_def,
          assert_not_static_def,get_static_def,update_accounts_def,
+         touch_account_def,
          get_original_def,add_to_delete_def,finish_def,HD_TAKE,
          LAST_CONS_cond]
   \\ qmatch_assum_rename_tac`wf_state r2`
@@ -5738,11 +5751,14 @@ Proof
          push_stack_def,set_return_data_def,get_gas_left_def,
          write_memory_def,pop_context_def,unuse_gas_def,push_logs_def,
          update_gas_refund_def,Abbr`calleeGasLeft`]
-  \\ (rpt (conj_tac >- (
+  \\ (ntac 2 (conj_tac >- (
         gvs[Abbr`all_pcs`,TO_FLOOKUP,SUBSET_DEF, PULL_EXISTS] \\
         TRY (rpt strip_tac \\ drule FLOOKUP_parse_code_SOME_less_LENGTH
              \\ simp[] \\ NO_TAC)
         \\ metis_tac[NOT_SOME_NONE])))
+  \\ (conj_tac >-
+       (TRY (qunabbrev_tac `rb2`) \\ TRY (qunabbrev_tac `rb1`)
+        \\ simp[accesses_add_def, rollback_state_component_equality]))
   \\ (conj_tac >-
        (qpat_x_assum ‘_ = {}’ mp_tac
         \\ simp[EXTENSION,Abbr`all_pcs`] \\ rw [EQ_IMP_THM]

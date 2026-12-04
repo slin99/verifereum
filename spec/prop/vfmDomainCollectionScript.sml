@@ -345,6 +345,13 @@ Proof
   \\ rw[execution_state_component_equality]
 QED
 
+Theorem touch_account_computes_minimal_domain[simp]:
+  computes_minimal_domain (touch_account a)
+Proof
+  rw[touch_account_def, computes_minimal_domain_def, return_def]
+  >> rw[execution_state_component_equality]
+QED
+
 Theorem handle_create_computes_minimal_domain[simp]:
   (∀x. e ≠ SOME (OutsideDomain x)) ⇒
   computes_minimal_domain (handle_create e)

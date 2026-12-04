@@ -293,6 +293,13 @@ Proof
   >> gvs[]
 QED
 
+Theorem touch_account_preserves_head_stack[simp]:
+  preserves_head_stack (touch_account a)
+Proof
+  rw[preserves_head_stack_def, preserves_def, head_stack_rel_def,
+     touch_account_def, return_def]
+QED
+
 Theorem access_address_preserves_head_stack[simp]:
   preserves_head_stack (access_address a)
 Proof

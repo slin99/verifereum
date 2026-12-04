@@ -42,7 +42,7 @@ Proof
   Cases_on `tx.to` >> gvs[] >> metis_tac[]
 QED
 
-(* The snapshot precedes the value transfer, including on creation. *)
+(* The snapshot precedes the recipient touch and value transfer. *)
 Theorem run_create_entry_fields:
   run_create dom static chainId ph blk accs tx = SOME (INR (acc,s,p)) ==>
   ?start ctxt rb accesses debited authAccesses authRefund.
@@ -65,6 +65,8 @@ Theorem run_create_entry_fields:
     ctxt.pc = 0 /\ ctxt.stack = [] /\ ctxt.logs = [] /\ ctxt.returnData = [] /\
     buffer_to_list ctxt.memory = [] /\ ctxt.jumpDest = NONE /\ ctxt.gasUsed = 0 /\
     rb.accounts = acc /\ rb.tStorage = empty_transient_storage /\ rb.toDelete = [] /\
+    rb.touched = [] /\
+    s.rollback.touched = (case tx.to of SOME a => [a] | NONE => []) /\
     s.rollback.tStorage = rb.tStorage /\ s.rollback.toDelete = rb.toDelete /\
     unused_gas (MAP FST s.contexts) <= tx.gasLimit /\ tx.gasLimit <= 2 ** 24 /\
     (case tx.to of
@@ -88,7 +90,7 @@ Proof
   drule initial_state_entry >> strip_tac >>
   Cases_on `tx.to` >>
   gvs[AllCaseEqs(), initial_rollback_def, callee_from_tx_to_def, code_from_tx_def,
-      unused_gas_def] >>
+      unused_gas_def, touch_account_def, return_def] >>
   metis_tac[]
 QED
 
@@ -198,24 +200,31 @@ Proof
   gvs[code_from_tx_def, get_delegate_def]
 QED
 
-(* Settlement credits only balances and empties accounts in a successful
-   frame's deletion queue. *)
+(* Settlement changes balances, deletes successful SELFDESTRUCT accounts,
+   then reaps the touched accounts that are empty after those updates. *)
 Theorem post_transaction_accounting_lookup:
   post_transaction_accounting blk tx e acc s = (r,acc') ==>
   !a. ?balance.
     lookup_account a acc' =
     if e = NONE /\ MEM a s.rollback.toDelete then empty_account_state
     else
-      (lookup_account a (if e = NONE then s.rollback.accounts else acc))
-        with balance := balance
+      let account =
+        lookup_account a (if e = NONE then s.rollback.accounts else acc)
+          with balance := balance in
+      if MEM a (tx.from :: blk.coinBase ::
+                  (if e = NONE then s.rollback.touched else [])) /\
+         account_empty account
+      then empty_account_state else account
 Proof
   simp[post_transaction_accounting_def] >> strip_tac >>
   rpt (pairarg_tac >> gvs[]) >>
   gen_tac >>
   Cases_on `e` >> Cases_on `MEM a s.rollback.toDelete` >>
-  gvs[vfmProgTheory.lookup_account_two_credits, account_state_component_equality,
+  gvs[lookup_account_process_touched, LET_THM,
+       vfmProgTheory.lookup_account_two_credits,
        vfmProgTheory.lookup_account_process_deletions_other,
-       vfmProgTheory.lookup_account_process_deletions_deleted]
+       vfmProgTheory.lookup_account_process_deletions_deleted] >>
+  metis_tac[]
 QED
 
 Triviality wf_post_transaction_accounting:
@@ -230,9 +239,9 @@ Proof
   qpat_x_assum `!a. ?balance. lookup_account a acc' = _`
     (qspec_then `a` strip_assume_tac) >>
   qpat_x_assum `!x. wf_account_state (accounts x)` (qspec_then `a` assume_tac) >>
-  Cases_on `e = NONE /\ MEM a s.rollback.toDelete` >>
+  BasicProvers.every_case_tac >>
   gvs[GSYM lookup_account_def, Abbr`accounts`, wf_account_state_def,
-      empty_account_state_def]
+      empty_account_state_def, LET_THM]
 QED
 
 Triviality run_create_collision_accounting:
@@ -257,7 +266,8 @@ Proof
   drule run_create_collision_accounting >> strip_tac >>
   drule_all initial_state_contract_fields >> strip_tac >>
   drule post_transaction_accounting_lookup >>
-  disch_then (qspec_then `a` strip_assume_tac) >> gvs[]
+  disch_then (qspec_then `a` strip_assume_tac) >>
+  gvs[LET_THM, account_empty_def, NULL_EQ]
 QED
 
 Triviality run_create_precompile_rollback:
@@ -287,7 +297,8 @@ Proof
   disch_then (qspec_then `a` strip_assume_tac) >>
   rename1 `handle (dispatch_precompiles _) handle_step s = (INR exc, settled)` >>
   Cases_on `exc` >>
-  gvs[transfer_value_preserves_code, transfer_value_preserves_storage]
+  gvs[transfer_value_preserves_code, transfer_value_preserves_storage,
+      LET_THM, account_empty_def, NULL_EQ]
 QED
 
 Theorem run_transaction_wf_accounts:
@@ -413,6 +424,8 @@ Proof
      drule_all run_call_history_entry >> metis_tac[]) >>
   drule post_transaction_accounting_lookup >>
   disch_then (qspec_then `a` strip_assume_tac) >>
+  `(lookup_account a s'.rollback.accounts).code <> []` by metis_tac[] >>
+  gvs[LET_THM, account_empty_def, NULL_EQ] >>
   qpat_x_assum `!account account' ts. _ ==> P (account', ts)` irule >>
   qexists_tac `lookup_account a s'.rollback.accounts` >>
   simp[foreign_account_change_def]
@@ -486,7 +499,8 @@ Resume run_transaction_preserves_account[evm_frame]:
   Cases_on `exc`
   >- suspend "evm_success" >>
   drule post_transaction_accounting_lookup >>
-  disch_then (qspec_then `a` strip_assume_tac) >> fs[] >>
+  disch_then (qspec_then `a` strip_assume_tac) >>
+  fs[LET_THM, account_empty_def, NULL_EQ] >>
   qpat_x_assum `!account account' ts. P (account,ts) /\ _ ==> P (account',ts)` irule >>
   qexists_tac `lookup_account a acc` >> simp[]
 QED
@@ -543,7 +557,7 @@ Proof
   drule_all run_call_preserves_installed_code >> strip_tac >>
   drule post_transaction_accounting_lookup >>
   disch_then (qspec_then `a` strip_assume_tac) >>
-  Cases_on `exc` >> fs[]
+  Cases_on `exc` >> fs[LET_THM, account_empty_def, NULL_EQ]
 QED
 
 Theorem run_transaction_preserves_installed_code:

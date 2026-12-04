@@ -290,6 +290,12 @@ Definition update_accounts_def:
     s with rollback updated_by (λr. r with accounts updated_by f)
 End
 
+(* A touch is rolled back with its frame; deletion waits until finalization. *)
+Definition touch_account_def:
+  touch_account a s = return () $
+    s with rollback updated_by (λr. r with touched updated_by CONS a)
+End
+
 Definition get_tStorage_def:
   get_tStorage s = return s.rollback.tStorage s
 End
@@ -1058,6 +1064,7 @@ Definition step_self_destruct_def:
                      then self_destruct_new_account_cost else 0;
     consume_gas $ static_gas SelfDestruct + zero_warm accessCost + transferCost;
     assert_not_static;
+    touch_account address;
     update_accounts $ transfer_value senderAddress address balance;
     original <- get_original;
     originalContract <<- lookup_account senderAddress original;
@@ -1490,6 +1497,7 @@ Definition proceed_call_def:
     outputTo = do
     rollback <- get_rollback;
     data <- read_memory argsOffset argsSize;
+    if op = Call ∨ op = StaticCall then touch_account address else return ();
     if op ≠ CallCode (* otherwise to := sender *) ∧ 0 < value then
       update_accounts $ transfer_value sender address value
     else return ();
@@ -1834,6 +1842,48 @@ Definition process_deletions_def:
   process_deletions as (update_account a empty_account_state acc)
 End
 
+(* EIP-161 cleanup follows settlement and SELFDESTRUCT deletion. Storage alone
+   does not prevent emptiness; untouched accounts and later credits survive. *)
+Definition process_touched_def:
+  process_touched [] acc = acc ∧
+  process_touched (a::as) acc =
+    process_touched as
+      (if account_empty (lookup_account a acc)
+       then update_account a empty_account_state acc else acc)
+End
+
+Theorem lookup_account_process_touched:
+  ∀touched acc.
+    lookup_account a (process_touched touched acc) =
+      if MEM a touched ∧ account_empty (lookup_account a acc)
+      then empty_account_state else lookup_account a acc
+Proof
+  Induct THENL [
+    simp[process_touched_def],
+    map_every qx_gen_tac [`h`, `accounts`]
+    \\ Cases_on `account_empty (lookup_account h accounts)`
+    \\ simp[process_touched_def]
+    \\ Cases_on `a = h`
+    \\ gvs[vfmStateTheory.lookup_account_def,
+           vfmStateTheory.update_account_def, combinTheory.APPLY_UPDATE_THM,
+           vfmStateTheory.account_empty_def, vfmStateTheory.empty_account_state_def]
+    \\ rw[] \\ gvs[]]
+QED
+
+Theorem process_touched_untouched:
+  ¬MEM a touched ⇒
+  lookup_account a (process_touched touched acc) = lookup_account a acc
+Proof
+  simp[lookup_account_process_touched]
+QED
+
+Theorem process_touched_nonempty:
+  ¬account_empty (lookup_account a acc) ⇒
+  lookup_account a (process_touched touched acc) = lookup_account a acc
+Proof
+  simp[lookup_account_process_touched]
+QED
+
 (* Gas charged and the two credits, before any account is updated. *)
 Definition transaction_gas_accounting_def:
   transaction_gas_accounting gasPrice baseFee txGasLimit floorCost
@@ -1865,9 +1915,12 @@ Definition post_transaction_accounting_def:
   let feeRecipient = lookup_account blk.coinBase accounts in
   let accounts = update_account blk.coinBase
     (feeRecipient with balance updated_by $+ transactionFee) accounts in
-  let newAccounts = if result = NONE
-                    then process_deletions t.rollback.toDelete accounts
-                    else accounts in
+  let accounts = if result = NONE
+                 then process_deletions t.rollback.toDelete accounts
+                 else accounts in
+  let touched = tx.from :: blk.coinBase ::
+                  (if result = NONE then t.rollback.touched else []) in
+  let newAccounts = process_touched touched accounts in
   let logs = if result = NONE then logs else [] in
   let tr = <| gasUsed := totalGasUsed;
               logs := logs;
@@ -1886,7 +1939,8 @@ Definition run_create_def:
     let ctxt = FST crb in
     let calleeAddress = ctxt.msgParams.callee in
     if IS_SOME tx.to then
-      INR $ (s.rollback.accounts, s with rollback updated_by
+      let touched = SND (touch_account calleeAddress s) in
+      INR $ (s.rollback.accounts, touched with rollback updated_by
                                    (λr. r with accounts updated_by
              transfer_value tx.from calleeAddress tx.value),
              if fIN calleeAddress precompile_addresses
@@ -1966,7 +2020,8 @@ Definition run_system_transaction_def:
               [(c, _)] =>
                 SOME (c.returnData,
                       if e = NONE then
-                        process_deletions s.rollback.toDelete s.rollback.accounts
+                        process_touched s.rollback.touched
+                          (process_deletions s.rollback.toDelete s.rollback.accounts)
                       else accounts,
                       s.msdomain)
             | _ => NONE)

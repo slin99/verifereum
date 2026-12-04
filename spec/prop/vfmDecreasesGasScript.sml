@@ -576,6 +576,13 @@ Proof
   \\ Cases_on `s.contexts` \\ CASE_TAC \\ TOP_CASE_TAC \\ rw []
 QED
 
+Theorem decreases_gas_touch_account[simp]:
+  decreases_gas F (touch_account a)
+Proof
+  rw[decreases_gas_def, touch_account_def, return_def]
+  \\ Cases_on `s.contexts` \\ rw[] \\ TOP_CASE_TAC \\ rw[]
+QED
+
 Theorem decreases_gas_access_address[simp]:
   decreases_gas F (access_address a)
 Proof
@@ -1072,11 +1079,14 @@ Theorem decreases_gas_cred_proceed_call[simp]:
     argsOffset argsSize code stipend outputTo)
 Proof
   simp [proceed_call_def, ignore_bind_def] \\ strip_tac
+  \\ qpat_abbrev_tac `vtouch = COND a b c`
   \\ qpat_abbrev_tac `v1 = COND a b c`
   \\ qpat_abbrev_tac `v2 = COND a b c`
   \\ qpat_abbrev_tac `v3 = COND a b c`
   \\ irule_at Any decreases_gas_cred_bind_g_0 \\ rw []
   \\ irule_at Any decreases_gas_cred_bind_g_0 \\ rw []
+  \\ irule_at Any decreases_gas_cred_bind_g_0 \\ reverse (rw [])
+  >- rw[Abbr`vtouch`]
   \\ irule_at Any decreases_gas_cred_bind_g_0 \\ reverse (rw [])
   >- (
     rw [Abbr`v1`]
@@ -1815,6 +1825,8 @@ Proof
   \\ irule_at Any decreases_gas_consume_gas \\ rw []
   \\ irule_at Any decreases_gas_ignore_bind_right
   \\ irule_at Any decreases_gas_assert_not_static \\ rw []
+  \\ irule_at Any decreases_gas_ignore_bind_right
+  \\ irule_at Any decreases_gas_touch_account \\ rw []
   \\ irule_at Any decreases_gas_ignore_bind_right
   \\ irule_at Any decreases_gas_update_accounts \\ rw []
   \\ irule_at Any decreases_gas_bind_right

@@ -310,6 +310,12 @@ Proof
   rw[fail_def]
 QED
 
+Theorem touch_account_preserves_nonempty_contexts[simp]:
+  s.contexts ≠ [] ⇒ (SND (touch_account a s)).contexts ≠ []
+Proof
+  rw[touch_account_def, return_def]
+QED
+
 Theorem assert_preserves_nonempty_contexts[simp]:
   s.contexts ≠ [] ⇒ (SND (assert b e s)).contexts ≠ []
 Proof
@@ -1504,6 +1510,13 @@ Proof
   rw[get_accounts_def, preserves_wf_accounts_def, return_def]
 QED
 
+Theorem preserves_wf_accounts_touch_account[simp]:
+  preserves_wf_accounts (touch_account a)
+Proof
+  rw[touch_account_def, return_def, preserves_wf_accounts_def,
+     all_accounts_def]
+QED
+
 Theorem preserves_wf_accounts_access_address[simp]:
   preserves_wf_accounts (access_address a)
 Proof
@@ -1903,7 +1916,7 @@ val defs = [bind_def, ignore_bind_def, access_address_def,
         assert_not_static_def, add_to_delete_def, finish_def,
         set_return_data_def, get_num_contexts_def, get_rollback_def,
         get_static_def, update_accounts_def, get_gas_left_def,
-        domain_check_def, set_domain_def,
+        domain_check_def, set_domain_def, touch_account_def,
         get_original_def, get_accounts_def, consume_gas_def, return_def, fail_def]
 
 Theorem wf_account_state_with_balance[simp]:
@@ -2585,6 +2598,12 @@ Theorem limits_num_contexts_fail[simp]:
   limits_num_contexts n n (fail x)
 Proof
   rw[fail_def, limits_num_contexts_def]
+QED
+
+Theorem limits_num_contexts_touch_account[simp]:
+  limits_num_contexts n n (touch_account a)
+Proof
+  rw[limits_num_contexts_def, touch_account_def, return_def]
 QED
 
 val tac = rpt (
@@ -3270,6 +3289,8 @@ Proof
   \\ simp[proceed_call_def]
   \\ irule limits_num_contexts_bind \\ qexists_tac`SUC n1` \\ simp[] \\ gen_tac
   \\ irule limits_num_contexts_bind \\ qexists_tac`SUC n1` \\ simp[] \\ gen_tac
+  \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`SUC n1` \\ simp[]
+  \\ reverse conj_tac >- rw[]
   \\ irule limits_num_contexts_ignore_bind \\ qexists_tac`SUC n1` \\ simp[]
   \\ reverse conj_tac >- rw[]
   \\ irule limits_num_contexts_bind \\ qexists_tac`SUC n1` \\ simp[] \\ gen_tac

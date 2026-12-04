@@ -468,6 +468,12 @@ Proof
   simp[call_exn_safe_stack]
 QED
 
+Theorem call_exn_safe_touch_account[local]:
+  call_exn_safe (\s. s.contexts <> []) (touch_account a) (\s. s.contexts <> [])
+Proof
+  simp[call_exn_safe_def, touch_account_def, return_def]
+QED
+
 Theorem call_exn_safe_step_self_destruct[local]:
   call_exn_safe (\s. s.contexts <> []) step_self_destruct (\s. s.contexts <> [])
 Proof
@@ -477,7 +483,7 @@ Proof
          call_exn_safe_context_readers, call_exn_safe_context_updates,
          call_exn_safe_state_readers, call_exn_safe_consume_gas,
          call_exn_safe_assert_not_static, call_exn_safe_state_updates,
-         call_exn_safe_original] >> gen_tac >> simp[]) >>
+         call_exn_safe_original, call_exn_safe_touch_account] >> gen_tac >> simp[]) >>
   irule call_exn_safe_bind_invariant >> reverse conj_tac
   >- (IF_CASES_TAC >> simp[call_exn_safe_return] >>
       irule call_exn_safe_bind_invariant >>
@@ -584,6 +590,9 @@ Proof
   rpt (irule call_exn_safe_bind_invariant >>
        reverse conj_tac >- simp[call_exn_safe_state_readers, call_exn_safe_memory] >>
        gen_tac >> simp[]) >>
+  irule call_exn_safe_bind_invariant >> reverse conj_tac
+  >- (IF_CASES_TAC >> simp[call_exn_safe_touch_account, call_exn_safe_return]) >>
+  gen_tac >> simp[] >>
   irule call_exn_safe_bind_invariant >> reverse conj_tac
   >- (IF_CASES_TAC >> simp[call_exn_safe_state_updates, call_exn_safe_return]) >>
   gen_tac >> simp[] >>

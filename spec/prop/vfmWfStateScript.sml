@@ -49,12 +49,13 @@ Proof
   (* get_rollback captures s.rollback. *)
   >> simp[bind_def, get_rollback_def, return_def]
   >> simp[read_memory_def, bind_def, return_def, get_current_context_def]
+  >> ONCE_REWRITE_TAC[GSYM ignore_bind_assoc]
   >> qmatch_goalsub_abbrev_tac `ignore_bind g`
   >> simp[ignore_bind_def, Once bind_def]
   >> TOP_CASE_TAC
   >> qmatch_asmsub_rename_tac `g s = (q, s1)`
-  (* g is either update_accounts (transfer_value ...) or return () — both
-     preserve storage of s.rollback.accounts at every address. *)
+  (* g combines the optional touch and value transfer. Both preserve
+     storage of s.rollback.accounts at every address. *)
   >> `∀a. (lookup_account a s1.rollback.accounts).storage =
          (lookup_account a s.rollback.accounts).storage`
       by (`preserves_storage g`
@@ -62,6 +63,7 @@ Proof
           >> fs[preserves_storage_def] >> first_x_assum drule >>
           rw[lookup_storage_def] >> gvs[FUN_EQ_THM])
   >> `ISL q` by (gvs[Abbr`g`,AllCaseEqs(),COND_RATOR,return_def,
+                     touch_account_def, ignore_bind_def, bind_def,
                      update_accounts_def])
   >> TOP_CASE_TAC >> gvs[]
   >> rewrite_tac[Once bind_def]
@@ -80,12 +82,10 @@ Proof
   >> rewrite_tac[Once bind_def]
   >> TOP_CASE_TAC
   >> drule push_context_effect >> strip_tac >> gvs[]
-  (* After push_context: HD = (context, s1.rollback-like). Specifically,
-     push_context (c, rollback) where `rollback` was captured by get_rollback
-     after g ran. So HD s_after_push.contexts = (c, s1.rollback). *)
+  (* The saved rollback was captured before both touch and transfer. *)
   >> qmatch_asmsub_abbrev_tac `push_context (ctx, _) s1`
   >> reverse IF_CASES_TAC >> simp[return_def]
-  >- ((* No precompile: result state has HD = (ctx, s1.rollback). *)
+  >- ((* No precompile: the captured rollback is the new saved frame. *)
       strip_tac >> gvs[])
   (* Precompile: dispatch_precompiles runs after push. It is
      preserves_same_frame at the new depth, so SND (HD ·) is invariant. *)
@@ -153,6 +153,7 @@ Proof
   >> simp[proceed_call_def]
   >> simp[bind_def, get_rollback_def, return_def]
   >> simp[read_memory_def, bind_def, return_def, get_current_context_def]
+  >> ONCE_REWRITE_TAC[GSYM ignore_bind_assoc]
   >> qmatch_goalsub_abbrev_tac `ignore_bind g`
   >> simp[ignore_bind_def, Once bind_def]
   >> TOP_CASE_TAC
@@ -160,8 +161,11 @@ Proof
   (* g preserves contexts and accesses. *)
   >> `s1.contexts = s.contexts ∧
       toSet s.rollback.accesses.storageKeys ⊆ toSet s1.rollback.accesses.storageKeys`
-      by (simp[Abbr`g`] >> gvs[COND_RATOR,AllCaseEqs(),update_accounts_def, return_def])
+      by (simp[Abbr`g`] >> gvs[COND_RATOR,AllCaseEqs(),update_accounts_def,
+                              touch_account_def, ignore_bind_def, bind_def,
+                              return_def])
   >> `ISL q` by (gvs[Abbr`g`,AllCaseEqs(),COND_RATOR,return_def,
+                     touch_account_def, ignore_bind_def, bind_def,
                      update_accounts_def])
   >> TOP_CASE_TAC >> gvs[]
   >> rewrite_tac[Once bind_def]
@@ -1321,15 +1325,18 @@ Proof
   >> simp[proceed_call_def]
   >> simp[bind_def, get_rollback_def, return_def]
   >> simp[read_memory_def, bind_def, return_def, get_current_context_def]
+  >> ONCE_REWRITE_TAC[GSYM ignore_bind_assoc]
   >> qmatch_goalsub_abbrev_tac `ignore_bind g`
   >> simp[ignore_bind_def, Once bind_def]
   >> TOP_CASE_TAC
   >> qmatch_asmsub_rename_tac `g s = (q, s1)`
   >> `s1.contexts = s.contexts`
       by (simp[Abbr`g`] >> gvs[COND_RATOR, AllCaseEqs(),
-                                 update_accounts_def, return_def])
+                                 update_accounts_def, touch_account_def,
+                                 ignore_bind_def, bind_def, return_def])
   >> `ISL q`
       by (gvs[Abbr`g`, AllCaseEqs(), COND_RATOR, return_def,
+              touch_account_def, ignore_bind_def, bind_def,
               update_accounts_def])
   >> TOP_CASE_TAC >> gvs[]
   >> rewrite_tac[Once bind_def]

@@ -333,6 +333,14 @@ val psf_refl_tac =
   \\ gvs[AllCaseEqs()]
   \\ irule same_frame_rel_refl \\ simp[];
 
+Theorem preserves_same_frame_touch_account[simp]:
+  preserves_same_frame (touch_account a)
+Proof
+  rw[preserves_same_frame_def, touch_account_def, return_def,
+     same_frame_rel_def, callee_local_changes_def]
+  >> Cases_on `s.contexts` >> gvs[]
+QED
+
 Theorem preserves_same_frame_return[simp]:
   preserves_same_frame (return x)
 Proof
@@ -2301,6 +2309,11 @@ Proof
     >> pop_assum mp_tac >> rewrite_tac[cp_def]
     >> disch_then drule >> impl_tac >- gvs[Abbr`pco`] >>
     strip_tac >> gvs[Abbr`acc`,Abbr`rbc`,Abbr`pco`] ) >>
+  irule psf_ignore_bind >> simp[] >>
+  qexists_tac `pco` >> simp[] >>
+  conj_tac >- (
+    rpt gen_tac >> strip_tac >>
+    gvs[touch_account_def, return_def, Abbr`pco`, Abbr`rbc`] ) >>
   irule psf_ignore_bind >>
   reverse conj_tac
   >- (
@@ -2373,7 +2386,7 @@ Theorem proceed_call_length:
   LENGTH s'.contexts = LENGTH s.contexts + 1
 Proof
   strip_tac
-  >> gvs[proceed_call_def, bind_def, ignore_bind_def, AllCaseEqs(),
+  >> gvs[proceed_call_def, touch_account_def, bind_def, ignore_bind_def, AllCaseEqs(),
         get_rollback_def, read_memory_def, get_current_context_def,
         get_caller_def, get_value_def, get_static_def,
         update_accounts_def, push_context_def, return_def,

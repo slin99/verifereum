@@ -236,7 +236,7 @@ QED
 (* because:                                                          *)
 (*   - set_rollback during pop restores rollback to the snapshot     *)
 (*     that proceed_call captured (i.e. the rollback at the start    *)
-(*     of proceed_call, before any transfer).                        *)
+(*     of proceed_call, before any touch or transfer).                *)
 (*   - The parent's head context accumulates only                    *)
 (*     preserves_same_frame changes from step_call's prefix and      *)
 (*     handle_exception's finalisation (inc_pc, set_return_data,     *)

@@ -8,6 +8,7 @@ open HolKernel
   recursiveLengthPrefixCanonicalTheory vfmTypedDecodeTheory
   vfmSettlementTheory vfmAccountingTheory vfmHistoryRingTheory
   vfmCreateCollisionTheory vfmDepositLogTheory vfmSystemTransactionTheory
+  vfmTouchedAccountsTheory
   vfmAuthorizationDecodeTheory vfmAuthorizationTransactionTheory
   vfmSystemContractsTheory vfmBlockRunTheory vfmCodeFrameTheory
   vfmOriginalStateTheory vfmOriginalAccountsTheory

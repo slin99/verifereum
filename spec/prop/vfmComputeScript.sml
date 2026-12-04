@@ -371,6 +371,8 @@ val from_to_execution_state = from_to_thm_for “:execution_state”;
 
 val () = cv_auto_trans empty_domain_def;
 
+val () = cv_auto_trans touch_account_def;
+
 val sign_extend_pre_def = cv_auto_trans_pre "sign_extend_pre" $
   REWRITE_RULE [GSYM word_of_bytes_be_def, GSYM word_to_bytes_be_def]
     sign_extend_def;
@@ -853,6 +855,7 @@ Theorem proceed_call_eq:
     outputTo = do
     rollback <- get_rollback;
     data <- read_memory_sub argsOffset argsSize;
+    if op = Call ∨ op = StaticCall then touch_account address else return ();
     if op ≠ CallCode ∧ 0 < value then
       update_accounts $ transfer_value sender address value
     else return ();
@@ -885,6 +888,7 @@ Proof
   \\ rw[proceed_call_def, read_memory_def, read_memory_sub_def,
      bind_def, ignore_bind_def, get_rollback_def, get_current_context_def,
      get_caller_def, get_value_def, get_static_def, update_accounts_def,
+     touch_account_def,
      push_context_def, return_def, fail_def]
   \\ gvs[initial_context_def, initial_msg_params_def,
          vfmBufferTheory.buffer_of_list_take]
@@ -1099,6 +1103,8 @@ val () = cv_trans run_within_frame_eq_tr;
 
 val () = cv_auto_trans process_deletions_def;
 
+val () = cv_auto_trans process_touched_def;
+
 val () = cv_auto_trans transaction_gas_accounting_def;
 
 val post_transaction_accounting_pre_def = post_transaction_accounting_def
@@ -1140,7 +1146,7 @@ Theorem run_create_pre[cv_pre]:
 Proof
   rw[run_create_pre_def, initial_state_def,
      pre_transaction_updates_def, execution_state_component_equality,
-     initial_rollback_def, code_from_tx_def]
+     initial_rollback_def, code_from_tx_def, touch_account_def, return_def]
   \\ strip_tac \\ gvs[CaseEq"option", UNCURRY]
 QED
 

@@ -47,6 +47,13 @@ Definition preserves_when_def:
     ∀s r s'. m s = (r, s') ∧ pre s ⇒ R s s'
 End
 
+Theorem ignore_bind_assoc:
+  ignore_bind (ignore_bind m n) p = ignore_bind m (ignore_bind n p)
+Proof
+  rw[FUN_EQ_THM, ignore_bind_def, bind_def]
+  >> every_case_tac >> simp[]
+QED
+
 (* ================================================================== *)
 (* Implication bridges                                                *)
 (* ================================================================== *)

@@ -2,8 +2,9 @@ Theory vfmAccounting
 Ancestors vfmCompute vfmExecution
 Libs cv_transLib wordsLib
 
-(* These reference equations freeze the inline calculations and effect order
-   before extraction. Equality is checked for all inputs, including failures. *)
+(* These reference equations independently inline the gas calculations.
+   Accounting also checks settlement, SELFDESTRUCT deletion, and final EIP-161
+   cleanup in order, for all inputs including execution failures. *)
 Definition sstore_gas_consumption_inline_def:
   sstore_gas_consumption_inline address key value = do
     gasLeft <- get_gas_left;
@@ -65,9 +66,12 @@ Definition transaction_accounting_inline_def:
   let feeRecipient = lookup_account blk.coinBase accounts in
   let accounts = update_account blk.coinBase
     (feeRecipient with balance updated_by $+ transactionFee) accounts in
-  let newAccounts = if result = NONE
-                    then process_deletions t.rollback.toDelete accounts
-                    else accounts in
+  let accounts = if result = NONE
+                 then process_deletions t.rollback.toDelete accounts
+                 else accounts in
+  let touched = tx.from :: blk.coinBase ::
+                  (if result = NONE then t.rollback.touched else []) in
+  let newAccounts = process_touched touched accounts in
   let logs = if result = NONE then logs else [] in
   let tr = <| gasUsed := totalGasUsed;
               logs := logs;

@@ -540,6 +540,12 @@ Proof
             preserves_mono, rollback_rel_imp_storage_rel]
 QED
 
+Theorem preserves_storage_touch_account[simp]:
+  preserves_storage (touch_account a)
+Proof
+  rw[preserves_storage_def, touch_account_def, return_def]
+QED
+
 Theorem preserves_storage_bind[simp]:
   preserves_storage g ∧ (∀x. preserves_storage (f x)) ⇒
   preserves_storage (bind g f)
@@ -684,7 +690,8 @@ Proof
       assert_def, bind_def, ignore_bind_def, get_current_context_def,
       set_current_context_def, fail_def, get_static_def, get_original_def,
       finish_def, COND_RATOR, add_to_delete_def, update_accounts_def,
-      update_account_def, APPLY_UPDATE_THM, transfer_value_preserves_storage] >>
+      touch_account_def, update_account_def, APPLY_UPDATE_THM,
+      transfer_value_preserves_storage] >>
   simp[lookup_account_def, APPLY_UPDATE_THM] >> rw[] >>
   rewrite_tac[GSYM lookup_account_def] >>
   simp[transfer_value_preserves_storage]
@@ -746,6 +753,12 @@ Theorem access_monotone_of_preserves_rollback[simp]:
 Proof
   metis_tac[preserves_rollback_eq_preserves, access_monotone_eq_preserves,
             preserves_mono, rollback_rel_imp_access_monotone_sk_rel]
+QED
+
+Theorem access_monotone_touch_account[simp]:
+  access_monotone (touch_account a)
+Proof
+  rw[access_monotone_def, touch_account_def, return_def]
 QED
 
 (* access_slot: storageKeys grows (by inserting x). *)

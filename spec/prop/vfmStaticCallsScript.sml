@@ -81,8 +81,8 @@ End
 (* cp_rel captures exactly what cp says: rollback.accounts, tStorage,  *)
 (* and toDelete are preserved, the head context agrees on msgParams  *)
 (* and logs, and the tail is unchanged. NOTE: cp_rel does NOT        *)
-(* preserve rollback.accesses — operations like access_address and  *)
-(* access_slot modify accesses while being cp.                         *)
+(* preserve rollback.accesses or rollback.touched:                     *)
+(* access and touch operations change this metadata independently.    *)
 (* ================================================================== *)
 
 Definition cp_rel_def:
@@ -244,6 +244,12 @@ Proof
      access_address_def, access_slot_def, domain_check_def,
      set_domain_def, set_jump_dest_def, update_gas_refund_def,
      ensure_storage_in_domain_def]
+QED
+
+Theorem cp_touch_account[simp]:
+  cp (touch_account a)
+Proof
+  cp_tac [touch_account_def]
 QED
 
 Theorem cp_update_gas_refund[simp]:
@@ -860,7 +866,8 @@ Theorem proceed_call_preserves_static_inv:
 Proof
   strip_tac
   >> `?ctxt rb. HD s.contexts = (ctxt, rb)` by metis_tac[pairTheory.PAIR]
-  >> simp[proceed_call_def, bind_def, ignore_bind_def, return_def,
+  >> Cases_on `op = Call ∨ op = StaticCall`
+  >> simp[proceed_call_def, touch_account_def, bind_def, ignore_bind_def, return_def,
           get_rollback_def, read_memory_def,
           get_caller_def, get_value_def, get_static_def,
           get_current_context_def,
@@ -1176,6 +1183,12 @@ Proof
   >> qexists_tac `FST h` >> Cases_on `h` >> gvs[]
 QED
 
+Theorem ctx_pres_touch_account[simp]:
+  ctx_pres (touch_account a)
+Proof
+  irule cp_is_ctx_pres >> simp[]
+QED
+
 (* ctx_pres composition lemmas *)
 Theorem ctx_pres_leaves[simp]:
   ctx_pres (return x) ∧ ctx_pres (fail e) ∧
@@ -1413,7 +1426,8 @@ Theorem proceed_call_contexts_ne[local]:
   (SND (proceed_call op sender addr v aOff aSz code stip outTo s)).contexts ≠ []
 Proof
   strip_tac
-  >> simp[proceed_call_def, bind_def, ignore_bind_def, return_def,
+  >> Cases_on `op = Call ∨ op = StaticCall`
+  >> simp[proceed_call_def, touch_account_def, bind_def, ignore_bind_def, return_def,
        get_rollback_def, read_memory_def,
        get_caller_def, get_value_def, get_static_def,
        get_current_context_def, get_callee_def,
@@ -1551,7 +1565,8 @@ Theorem proceed_call_snc[local]:
     argsOff argsSize code stipend (Memory mr) s))
 Proof
   strip_tac
-  >> simp[proceed_call_def, bind_def, ignore_bind_def, return_def,
+  >> Cases_on `op = Call ∨ op = StaticCall`
+  >> simp[proceed_call_def, touch_account_def, bind_def, ignore_bind_def, return_def,
           get_rollback_def, read_memory_def,
           get_caller_def, get_value_def, get_static_def,
           get_current_context_def, get_callee_def,

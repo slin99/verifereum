@@ -40,7 +40,7 @@ End
 Theorem TD_rollback_fields[local]:
   TD_rollback a b <=>
     a.accounts = b.accounts /\ a.tStorage = b.tStorage /\
-    a.accesses = b.accesses
+    a.accesses = b.accesses /\ a.touched = b.touched
 Proof
   simp[TD_rollback_def, rollback_state_component_equality]
 QED
@@ -211,6 +211,13 @@ Theorem TD_exec_update_accounts[local]:
   TD_exec (=) (update_accounts f) (update_accounts f)
 Proof
   simp[TD_exec_def, update_accounts_def, return_def, erase_toDelete_fields,
+       TD_rollback_fields]
+QED
+
+Theorem TD_exec_touch_account[local]:
+  TD_exec (=) (touch_account a) (touch_account a)
+Proof
+  simp[TD_exec_def, touch_account_def, return_def, erase_toDelete_fields,
        TD_rollback_fields]
 QED
 
@@ -497,6 +504,7 @@ QED
 val td_primitives =
   [TD_exec_get_current_context, TD_exec_set_current_context,
    TD_exec_get_tx_params, TD_exec_get_accounts, TD_exec_update_accounts,
+   TD_exec_touch_account,
    TD_exec_get_tStorage, TD_exec_set_tStorage, TD_exec_get_original,
    TD_exec_get_gas_left, TD_exec_get_callee, TD_exec_get_caller,
    TD_exec_get_value, TD_exec_get_output_to, TD_exec_get_return_data,

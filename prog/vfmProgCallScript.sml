@@ -298,13 +298,18 @@ Theorem proceed_call_pair[local]:
   in (INL (), s with <|
     contexts := (initial_context callee code
       (op = StaticCall \/ c.msgParams.static) output tx,s.rollback)::(c,cb)::cs;
-    rollback := s.rollback with accounts updated_by
-      (if op <> CallCode /\ 0 < value then transfer_value sender addr value else I)
+    rollback := s.rollback with <|
+      accounts updated_by
+        (if op <> CallCode /\ 0 < value then transfer_value sender addr value else I);
+      touched := if op = Call \/ op = StaticCall
+                 then addr :: s.rollback.touched else s.rollback.touched
+    |>
   |>)
 Proof
   strip_tac >> Cases_on `op <> CallCode /\ 0 < value` >>
+  Cases_on `op = Call \/ op = StaticCall` >>
   simp[proceed_call_def, get_rollback_def, read_memory_def,
-       get_current_context_def, update_accounts_def,
+       get_current_context_def, update_accounts_def, touch_account_def,
        get_caller_def, get_value_def, get_static_def, push_context_def,
        bind_def, ignore_bind_def, return_def] >>
   simp[execution_state_component_equality, rollback_state_component_equality]
@@ -778,20 +783,22 @@ Theorem call_stipend_prefix_proceed_zero[local]:
     call_stipend_prefix n A D oa t
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `op = Call \/ op = StaticCall` >>
   `s.contexts <> []` by metis_tac[call_stipend_prefix_head] >>
   qpat_x_assum `proceed_call _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[proceed_call_def, get_rollback_def, read_memory_def,
        get_current_context_def, get_caller_def, get_value_def, get_static_def,
-       push_context_def, bind_def, ignore_bind_def, return_def] >>
+       push_context_def, touch_account_def,
+       bind_def, ignore_bind_def, return_def] >>
   qmatch_goalsub_abbrev_tac `(if _ then _ else _) pushed` >>
   `call_stipend_prefix n A D oa pushed` by
     (simp[Abbr `pushed`] >>
      qmatch_goalsub_abbrev_tac `CONS (child,s.rollback)` >>
-     `s with contexts updated_by CONS (child,s.rollback) =
-      s with contexts := (child,s.rollback)::s.contexts` by
-       simp[execution_state_component_equality] >>
-     pop_assum (fn th => rewrite_tac[th]) >>
-     irule call_stipend_prefix_push >> simp[Abbr `child`, initial_context_def, initial_msg_params_def]) >>
+     `call_stipend_prefix n A D oa
+        (s with contexts := (child,s.rollback)::s.contexts)` suffices_by
+       simp[call_stipend_prefix_def, call_footprint_def] >>
+     irule call_stipend_prefix_push >>
+     simp[Abbr `child`, initial_context_def, initial_msg_params_def]) >>
   IF_CASES_TAC >> simp[return_def] >> strip_tac >> gvs[] >>
   drule_all call_stipend_prefix_precompiles >> simp[]
 QED

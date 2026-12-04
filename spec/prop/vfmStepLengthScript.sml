@@ -573,7 +573,7 @@ Proof
          get_rollback_def, read_memory_def, get_caller_def, COND_RATOR,
          return_def, get_caller_def, get_value_def, get_static_def,
          get_current_context_def, push_context_def, AllCaseEqs(),
-         update_accounts_def]
+         update_accounts_def, touch_account_def]
 QED
 
 (* step_create never INR-grows. Use same_frame_or_grow_step_create:

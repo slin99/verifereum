@@ -57,6 +57,16 @@ correctly signed authorization with a matching nonce of 2⁶⁴ − 1 decodes bu
 leaves account state, accesses, and refund unchanged. These are numeric-bound
 regressions, not leading-zero integer canonicality checks.
 
+## Focused touched-account regressions
+
+`holbuild build --skip-proof-steps vfmTouchedAccountsTheory` runs standalone
+signed-transaction EIP-161 regressions, also included in the root build.
+They compare exact geth v1.17.10 Osaka gas and state roots for ordinary
+`0xaa` storage-only accounts: SELFDESTRUCT, zero CALL/STATICCALL, reverted
+touches, untouched and later-credit boundaries, CALLCODE/DELEGATECALL controls,
+and zero-tip coinbase cleanup even after revert. The outer system call does
+not touch its target. These tests do not cover the RIPEMD160 exception.
+
 ## Fixtures
 
 The EEST release is `fixtures_version` in `vfmTestAuxLib.sml` (currently

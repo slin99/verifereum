@@ -505,6 +505,124 @@ Proof
   simp[] >> rpt conj_tac >> CCONTR_TAC >> gvs[is_call_def]
 QED
 
+(* Unlike cp, this projection excludes touch_account: ordinary touches are
+   rollback metadata, but are still observable at system-call settlement. *)
+val touched_eq = “λ(s:execution_state) t.
+  t.rollback.touched = s.rollback.touched”;
+
+Theorem touched_leaves[local,simp]:
+  preserves ^touched_eq (return x) ∧
+  preserves ^touched_eq (fail e) ∧
+  preserves ^touched_eq (reraise eo) ∧
+  preserves ^touched_eq finish ∧
+  preserves ^touched_eq revert ∧
+  preserves ^touched_eq (assert b e) ∧
+  preserves ^touched_eq get_current_context ∧
+  preserves ^touched_eq (set_current_context c) ∧
+  preserves ^touched_eq get_tx_params ∧
+  preserves ^touched_eq get_accounts ∧
+  preserves ^touched_eq get_rollback ∧
+  preserves ^touched_eq get_original ∧
+  preserves ^touched_eq get_tStorage ∧
+  preserves ^touched_eq (set_tStorage ts) ∧
+  preserves ^touched_eq (update_accounts f) ∧
+  preserves ^touched_eq (access_address a) ∧
+  preserves ^touched_eq (access_slot sk) ∧
+  preserves ^touched_eq (ensure_storage_in_domain a) ∧
+  preserves ^touched_eq (set_domain d)
+Proof
+  rpt conj_tac >>
+  rw[preserves_def, return_def, fail_def, reraise_def, finish_def, revert_def,
+     assert_def,
+     get_current_context_def, set_current_context_def,
+     get_tx_params_def, get_accounts_def, get_rollback_def, get_original_def,
+     get_tStorage_def, set_tStorage_def, update_accounts_def,
+     access_address_def, access_slot_def, ensure_storage_in_domain_def,
+     domain_check_def, set_domain_def, bind_def, ignore_bind_def,
+     AllCaseEqs()] >> gvs[]
+QED
+
+val touched_simp_tac = fn defs =>
+  rw defs >>
+  rpt (irule preserves_bind >> rw[] ORELSE
+       irule preserves_ignore_bind >> rw[] ORELSE
+       irule preserves_cond >> rw[] ORELSE
+       irule preserves_case_option >> rw[] ORELSE
+       irule preserves_case_pair >> rw[] ORELSE
+       irule preserves_case_sum >> rw[] ORELSE
+       irule preserves_uncurry >> rw[] ORELSE
+       irule preserves_let >> rw[]);
+
+Theorem touched_context_ops[local,simp]:
+  preserves ^touched_eq (consume_gas n) ∧
+  preserves ^touched_eq (push_stack w) ∧
+  preserves ^touched_eq (pop_stack n) ∧
+  preserves ^touched_eq (set_return_data rd) ∧
+  preserves ^touched_eq inc_pc ∧
+  preserves ^touched_eq finish ∧
+  preserves ^touched_eq revert ∧
+  preserves ^touched_eq assert_not_static ∧
+  preserves ^touched_eq (set_jump_dest dest) ∧
+  preserves ^touched_eq (update_gas_refund (ar,sr)) ∧
+  preserves ^touched_eq get_current_code ∧
+  preserves ^touched_eq get_call_data ∧
+  preserves ^touched_eq get_callee ∧
+  preserves ^touched_eq get_gas_left ∧
+  preserves ^touched_eq get_static ∧
+  preserves ^touched_eq get_return_data ∧
+  preserves ^touched_eq (get_return_data_check off sz) ∧
+  preserves ^touched_eq (get_code a) ∧
+  preserves ^touched_eq (read_memory off sz) ∧
+  preserves ^touched_eq (write_memory off bytes) ∧
+  preserves ^touched_eq (expand_memory n) ∧
+  preserves ^touched_eq (memory_expansion_info off sz) ∧
+  preserves ^touched_eq (write_storage a key value) ∧
+  preserves ^touched_eq (write_transient_storage a key value) ∧
+  preserves ^touched_eq (inc_pc_or_jump op)
+Proof
+  rpt conj_tac >>
+  touched_simp_tac
+    [consume_gas_def, push_stack_def, pop_stack_def, set_return_data_def,
+     inc_pc_def, finish_def, revert_def, assert_not_static_def, get_static_def,
+     set_jump_dest_def, update_gas_refund_def, get_current_code_def,
+     get_call_data_def, get_callee_def, get_gas_left_def, get_return_data_def,
+     get_return_data_check_def, get_code_def, read_memory_def, write_memory_def,
+     expand_memory_def, memory_expansion_info_def, write_storage_def,
+     write_transient_storage_def, inc_pc_or_jump_def] >>
+  TOP_CASE_TAC >> touched_simp_tac []
+QED
+
+Theorem touched_refund[local,simp]:
+  preserves ^touched_eq (update_gas_refund updates)
+Proof
+  Cases_on ‘updates’ >> simp[]
+QED
+
+Theorem touched_copy[local,simp]:
+  (∀f. src = SOME f ⇒ preserves ^touched_eq f) ⇒
+  preserves ^touched_eq (copy_to_memory gas off srcOff sz src)
+Proof
+  Cases_on ‘src’ >> touched_simp_tac [copy_to_memory_def, LET_THM]
+QED
+
+Theorem touched_inst[local]:
+  ¬is_call op ∧ op ≠ SelfDestruct ⇒
+  preserves ^touched_eq (step_inst op)
+Proof
+  Cases_on ‘op’ >> rw[is_call_def, step_inst_def] >>
+  touched_simp_tac
+    [step_binop_def, step_monop_def, step_modop_def, step_context_def,
+     step_msgParams_def, step_txParams_def, step_exp_def, step_balance_def,
+     step_call_data_load_def, step_ext_code_size_def, step_ext_code_hash_def,
+     step_block_hash_def, step_blob_hash_def, step_self_balance_def,
+     step_mstore_def, step_jump_def, step_jumpi_def, step_push_def,
+     step_dup_def, step_pop_def, step_swap_def, step_mload_def,
+     step_keccak256_def, step_ext_code_copy_def, step_return_data_copy_def,
+     step_sload_def, step_return_def, step_sstore_def,
+     step_sstore_gas_consumption_def, step_log_def, push_logs_def,
+     step_copy_to_memory_def]
+QED
+
 val no_call_or_delete = “λ(parsed:num |-> opname).
   ∀pc op. FLOOKUP parsed pc = SOME op ⇒ ¬is_call op ∧ op ≠ SelfDestruct”;
 
@@ -563,6 +681,37 @@ Proof
   first_x_assum (qspecl_then [‘s’, ‘res’, ‘u’] mp_tac) >> simp[]
 QED
 
+Triviality root_inner_touched:
+  LENGTH s.contexts = 1 ∧ ^no_call_or_delete (FST (HD s.contexts)).msgParams.parsed ⇒
+  (SND ((do
+    ctxt <- get_current_context;
+    case FLOOKUP ctxt.msgParams.parsed ctxt.pc of
+    | SOME op => do step_inst op; inc_pc_or_jump op od
+    | NONE => if LENGTH ctxt.msgParams.code ≤ ctxt.pc
+              then step_inst Stop else step_inst Invalid
+  od) s)).rollback.touched = s.rollback.touched
+Proof
+  Cases_on ‘s.contexts’ >> simp[] >>
+  PairCases_on ‘h’ >> simp[bind_def, get_current_context_def, return_def] >>
+  strip_tac >>
+  qmatch_goalsub_rename_tac ‘FLOOKUP c.msgParams.parsed c.pc’ >>
+  Cases_on ‘FLOOKUP c.msgParams.parsed c.pc’
+  >- (IF_CASES_TAC >>
+      gvs[step_inst_def, finish_def, fail_def, ignore_bind_def, bind_def,
+          set_return_data_def, get_current_context_def, set_current_context_def,
+          return_def]) >>
+  simp[] >>
+  rename1 ‘FLOOKUP _ _ = SOME op’ >>
+  ‘preserves ^touched_eq
+     (ignore_bind (step_inst op) (inc_pc_or_jump op))’ by
+    (irule preserves_ignore_bind >> simp[] >>
+     irule touched_inst >> metis_tac[]) >>
+  Cases_on ‘ignore_bind (step_inst op) (inc_pc_or_jump op) s’ >>
+  rename1 ‘_ = (res, u)’ >>
+  fs[preserves_def] >>
+  first_x_assum (qspecl_then [‘s’, ‘res’, ‘u’] mp_tac) >> simp[]
+QED
+
 Triviality root_exception:
   LENGTH s.contexts = 1 ⇒ ^root_frame s (SND (handle_exception e s))
 Proof
@@ -591,17 +740,40 @@ Proof
   simp[BETA_RULE root_exception]
 QED
 
+Triviality root_handler_touched:
+  LENGTH s.contexts = 1 ∧
+  (∀a. (FST (HD s.contexts)).msgParams.outputTo ≠ Code a) ⇒
+  (SND (handle_step e s)).rollback.touched = s.rollback.touched
+Proof
+  strip_tac >> simp[handle_step_def] >>
+  IF_CASES_TAC >> simp[reraise_def, handle_def] >>
+  ‘s.contexts ≠ []’ by (Cases_on ‘s.contexts’ >> fs[]) >>
+  ‘handle_create e s = ((INR e, s): (unit + exception option) # execution_state)’
+    by (irule (REWRITE_RULE [reraise_def] handle_create_reraises) >> simp[]) >>
+  simp[handle_exception_def, bind_def, ignore_bind_def, get_num_contexts_def,
+       get_gas_left_def, consume_gas_def, set_return_data_def,
+       get_current_context_def, set_current_context_def,
+       assert_def, return_def, fail_def, reraise_def] >>
+  every_case_tac >>
+  gvs[bind_def, ignore_bind_def, get_current_context_def,
+      set_current_context_def, assert_def, return_def, fail_def,
+      reraise_def, AllCaseEqs()]
+QED
+
 Triviality root_step_cases:
   LENGTH s.contexts = 1 ∧
   ^no_call_or_delete (FST (HD s.contexts)).msgParams.parsed ∧
   step s = (r, t) ⇒
-  ^root_frame s t ∨
-  ∃e u. ^root_frame s u ∧ handle_step e u = (r,t)
+  (^root_frame s t ∧ t.rollback.touched = s.rollback.touched) ∨
+  ∃e u. ^root_frame s u ∧ u.rollback.touched = s.rollback.touched ∧
+        handle_step e u = (r,t)
 Proof
   strip_tac >>
   pop_assum mp_tac >> simp[step_def] >>
   qmatch_goalsub_abbrev_tac ‘handle inner handle_step s’ >>
-  ‘^root_frame s (SND (inner s))’ by simp[Abbr‘inner’, root_inner] >>
+  ‘^root_frame s (SND (inner s)) ∧
+   (SND (inner s)).rollback.touched = s.rollback.touched’
+    by simp[Abbr‘inner’, root_inner, root_inner_touched] >>
   Cases_on ‘inner s’ >> rename1 ‘_ = (res, u)’ >>
   Cases_on ‘res’ >> simp[handle_def] >>
   strip_tac >> gvs[] >> metis_tac[]
@@ -654,13 +826,17 @@ Triviality root_step:
   (∀a. (FST (HD s.contexts)).msgParams.outputTo ≠ Code a) ∧
   ^no_call_or_delete (FST (HD s.contexts)).msgParams.parsed ∧
   step s = (r,t) ⇒
-  ^root_frame s t
+  ^root_frame s t ∧ t.rollback.touched = s.rollback.touched
 Proof
   simp[] >> strip_tac >> drule_all (BETA_RULE root_step_cases) >>
   strip_tac >- fs[] >>
   rename1 ‘handle_step err u = (_,t)’ >>
-  ‘^root_frame u t’ suffices_by metis_tac[root_frame_trans] >>
-  drule (GEN_ALL root_handler) >> simp[] >>
+  ‘^root_frame u t ∧ t.rollback.touched = u.rollback.touched’
+    suffices_by metis_tac[root_frame_trans] >>
+  conj_tac
+  >- (drule (GEN_ALL root_handler) >> simp[] >>
+      disch_then (qspec_then ‘err’ mp_tac) >> simp[]) >>
+  drule (GEN_ALL root_handler_touched) >> simp[] >>
   disch_then (qspec_then ‘err’ mp_tac) >> simp[]
 QED
 
@@ -670,19 +846,23 @@ Triviality run_root_frame:
   ^no_call_or_delete (FST (HD s.contexts)).msgParams.parsed ∧
   (?d. s.msdomain = Collect d) ∧
   run s = SOME (r, t) ⇒
-  ^root_frame s t ∧ (?d. t.msdomain = Collect d)
+  ^root_frame s t ∧ t.rollback.touched = s.rollback.touched ∧
+  (?d. t.msdomain = Collect d)
 Proof
   strip_tac >> gvs[run_def] >>
-  ‘(λp. ^root_frame s (SND p) ∧ ∃d. (SND p).msdomain = Collect d) (r,t)’
+  ‘(λp. ^root_frame s (SND p) ∧
+         (SND p).rollback.touched = s.rollback.touched ∧
+         ∃d. (SND p).msdomain = Collect d) (r,t)’
     suffices_by simp[] >>
   irule (MP_CANON OWHILE_INV_IND) >>
   goal_assum (first_assum o mp_then Any mp_tac) >> simp[] >>
   Cases_on ‘x’ >> simp[] >> strip_tac >>
   qmatch_goalsub_rename_tac ‘SND (step u)’ >>
   Cases_on ‘step u’ >> rename1 ‘_ = (res,v)’ >> simp[] >>
-  ‘^root_frame u v’ by
+  ‘^root_frame u v ∧ v.rollback.touched = u.rollback.touched’ by
     (mp_tac (Q.INST [‘s’ |-> ‘u’, ‘r’ |-> ‘res’, ‘t’ |-> ‘v’] root_step) >>
      fs[] >> metis_tac[]) >>
+  conj_tac >- gvs[] >>
   conj_tac >- gvs[] >>
   metis_tac[step_preserves_collect]
 QED
@@ -730,7 +910,7 @@ Triviality system_call_start_frame:
   ^no_call_or_delete (parse_code 0 FEMPTY (lookup_account target accounts).code) ∧
   st = ^system_call_start d chainId prevHashes blk accounts target data ∧
   run st = SOME (r,t) ⇒
-  LENGTH t.contexts = 1 ∧ t.rollback.toDelete = [] ∧
+  LENGTH t.contexts = 1 ∧ t.rollback.toDelete = [] ∧ t.rollback.touched = [] ∧
   (?d'. t.msdomain = Collect d') ∧
   t.rollback.accounts = update_account target
     (lookup_account target accounts with
@@ -740,9 +920,11 @@ Proof
   strip_tac >>
   ‘LENGTH st.contexts = 1 ∧
    (FST (HD st.contexts)).msgParams.callee = target ∧
-   st.rollback.toDelete = [] ∧ st.rollback.accounts = accounts’ by
+   st.rollback.toDelete = [] ∧ st.rollback.touched = [] ∧
+   st.rollback.accounts = accounts’ by
     simp[initial_rollback_def, initial_msg_params_def] >>
-  ‘^root_frame st t ∧ ∃d'. t.msdomain = Collect d'’ by
+  ‘^root_frame st t ∧ t.rollback.touched = st.rollback.touched ∧
+   ∃d'. t.msdomain = Collect d'’ by
     (mp_tac (Q.INST [‘s’ |-> ‘st’] run_root_frame) >>
      fs[initial_msg_params_def, empty_return_destination_def] >>
      impl_tac >- first_assum ACCEPT_TAC >> simp[]) >>
@@ -771,7 +953,8 @@ Theorem run_system_transaction_collect_outcome:
   | _ => NONE
 Proof
   strip_tac >>
-  ‘∀r t. run st = SOME (r,t) ⇒ LENGTH t.contexts = 1 ∧ t.rollback.toDelete = []’
+  ‘∀r t. run st = SOME (r,t) ⇒
+     LENGTH t.contexts = 1 ∧ t.rollback.toDelete = [] ∧ t.rollback.touched = []’
     by metis_tac[system_call_start_frame] >>
   ‘run_system_transaction checked (Collect d) chainId prevHashes blk accounts
      target data =
@@ -781,7 +964,8 @@ Proof
            (case t.contexts of
             | [(c,_)] => SOME (c.returnData,
                 (if e = NONE then
-                  process_deletions t.rollback.toDelete t.rollback.accounts
+                  process_touched t.rollback.touched
+                    (process_deletions t.rollback.toDelete t.rollback.accounts)
                  else accounts), t.msdomain)
             | _ => NONE)
      | _ => NONE)’ by
@@ -793,7 +977,8 @@ Proof
   Cases_on ‘res’ >> simp[] >>
   rename1 ‘run st = SOME (INR err,fin)’ >>
   first_x_assum (qspecl_then [‘INR err’, ‘fin’] mp_tac) >> simp[] >>
-  strip_tac >> Cases_on ‘fin.contexts’ >> gvs[process_deletions_def] >>
+  strip_tac >> Cases_on ‘fin.contexts’ >>
+  gvs[process_deletions_def, process_touched_def] >>
   rename1 ‘fin.contexts = [entry]’ >> PairCases_on ‘entry’ >> simp[]
 QED
 
@@ -881,7 +1066,8 @@ Proof
            (case t.contexts of
             | [(c,_)] => SOME (c.returnData,
                 (if e = NONE then
-                   process_deletions t.rollback.toDelete t.rollback.accounts
+                   process_touched t.rollback.touched
+                     (process_deletions t.rollback.toDelete t.rollback.accounts)
                  else accounts), t.msdomain)
             | _ => NONE)
      | _ => NONE)’ by
@@ -900,9 +1086,11 @@ Proof
   ‘∃d'. fin.msdomain = Collect d'’ by
     (irule (GEN_ALL precompile_preserves_collect) >>
      qexistsl_tac [‘target’, ‘res’, ‘st’] >> simp[Abbr‘st’]) >>
-  ‘st.rollback.toDelete = [] ∧ st.rollback.accounts = accounts’ by
+  ‘st.rollback.toDelete = [] ∧ st.rollback.touched = [] ∧
+   st.rollback.accounts = accounts’ by
     simp[Abbr‘st’, initial_rollback_def] >>
-  Cases_on ‘res’ >> gvs[AllCaseEqs(), process_deletions_def] >>
+  Cases_on ‘res’ >>
+  gvs[AllCaseEqs(), process_deletions_def, process_touched_def] >>
   metis_tac[]
 QED
 

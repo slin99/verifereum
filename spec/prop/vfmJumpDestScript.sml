@@ -435,6 +435,13 @@ Proof
   rw[read_memory_def]
 QED
 
+Theorem preserves_all_jumpDest_NONE_touch_account[simp]:
+  preserves_all_jumpDest_NONE (touch_account a)
+Proof
+  rw[preserves_all_jumpDest_NONE_def, all_jumpDest_NONE_def,
+     touch_account_def, return_def]
+QED
+
 Theorem preserves_all_jumpDest_NONE_access_address[simp]:
   preserves_all_jumpDest_NONE (access_address a)
 Proof
@@ -970,6 +977,12 @@ Proof
      set_domain_def, return_def, fail_def, AllCaseEqs()]
   >> gvs[]
   >> first_x_assum drule >> simp[]
+QED
+
+Theorem preserves_jumpDest_touch_account[simp]:
+  preserves_jumpDest (touch_account a)
+Proof
+  rw[preserves_jumpDest_def, touch_account_def, return_def]
 QED
 
 (* Derived: access_address preserves jumpDest *)
@@ -1510,6 +1523,9 @@ Proof
   drule bind_preserves_jumpDest_NONE_imp >> simp[] >>
   disch_then irule >> qpat_x_assum`_ = (_,_)`kall_tac >>
   rpt gen_tac >> strip_tac >> gvs[ignore_bind_def] >>
+  drule bind_preserves_jumpDest_NONE_imp >> simp[] >>
+  disch_then irule >> qpat_x_assum`_ = (_,_)`kall_tac >>
+  gen_tac >> strip_tac >>
   drule bind_preserves_jumpDest_NONE_imp >> simp[] >>
   disch_then irule >> qpat_x_assum`_ = (_,_)`kall_tac >>
   gen_tac >> strip_tac >>

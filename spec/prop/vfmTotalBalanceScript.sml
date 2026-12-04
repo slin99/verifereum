@@ -114,6 +114,15 @@ Proof
   \\ simp[empty_account_state_def]
 QED
 
+Theorem total_balance_process_touched[simp]:
+  total_balance (process_touched touched a) = total_balance a
+Proof
+  rw[total_balance_def]
+  \\ irule SUM_IMAGE_CONG
+  \\ simp[lookup_account_process_touched]
+  \\ rw[] \\ gvs[account_empty_def, empty_account_state_def]
+QED
+
 (* -------------------------------------------------------------------------
  * Every map in all_accounts within a bound, preserved by a computation.
  * ------------------------------------------------------------------------- *)
@@ -363,7 +372,7 @@ val tb_peel = rpt tb_peel_tac;
 
 val ctx_tac =
   rw[] \\ gvs[update_accounts_def, add_to_delete_def, push_context_def,
-              set_original_def, ignore_bind_def, bind_def, return_def,
+              touch_account_def, set_original_def, ignore_bind_def, bind_def, return_def,
               fail_def, AllCaseEqs()];
 
 Theorem tb_pres_step_sstore:
@@ -757,7 +766,7 @@ Theorem total_balance_post_transaction_accounting:
   total_balance acc ≤ B ∧ total_balance t.rollback.accounts ≤ B ⇒
   total_balance a' ≤ B + tx.gasLimit * tx.gasPrice
 Proof
-  strip_tac \\ gvs[post_transaction_accounting_def]
+  strip_tac \\ gvs[post_transaction_accounting_def, total_balance_process_touched]
   \\ rpt (pairarg_tac \\ gvs[])
   \\ drule_all transaction_gas_accounting_le \\ strip_tac
   \\ qabbrev_tac `fee = tx.gasLimit * tx.gasPrice`
@@ -791,7 +800,9 @@ Proof
   \\ irule balance_bounded_rollback
   >~ [`handle (dispatch_precompiles _) handle_step _ = _`]
   >- (drule precompile_balance_bounded \\ disch_then irule
-      \\ gvs[balance_bounded_one_context, total_balance_transfer_value])
+      \\ gvs[balance_bounded_one_context, total_balance_transfer_value,
+             touch_account_def, return_def])
   \\ drule run_balance_bounded \\ disch_then irule
-  \\ gvs[balance_bounded_one_context, total_balance_transfer_value]
+  \\ gvs[balance_bounded_one_context, total_balance_transfer_value,
+         touch_account_def, return_def]
 QED
