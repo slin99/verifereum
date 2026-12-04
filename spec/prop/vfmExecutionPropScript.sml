@@ -1912,6 +1912,12 @@ Proof
   rw[wf_account_state_def]
 QED
 
+Theorem wf_account_state_with_present[simp]:
+  wf_account_state (a with present := p) = wf_account_state a
+Proof
+  rw[wf_account_state_def]
+QED
+
 Theorem preserves_wf_accounts_step_self_destruct[simp]:
   preserves_wf_accounts step_self_destruct
 Proof

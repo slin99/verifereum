@@ -40,7 +40,8 @@ The standalone EIP-7702 regressions do not need external fixtures:
 
 ```bash
 holbuild build --skip-proof-steps \
-  vfmAuthorizationDecodeTheory vfmAuthorizationTransactionTheory
+  vfmAuthorizationDecodeTheory vfmAuthorizationTransactionTheory \
+  vfmAuthorizationExistenceTheory
 ```
 
 These theories also belong to the root build. `vfmAuthorizationDecode` checks
@@ -56,6 +57,19 @@ Positive controls execute signed transactions with authorization parity 2 and
 correctly signed authorization with a matching nonce of 2⁶⁴ − 1 decodes but
 leaves account state, accesses, and refund unchanged. These are numeric-bound
 regressions, not leading-zero integer canonicality checks.
+
+`vfmAuthorizationExistence` executes the same signed type-4 transaction with an
+absent, funded, storage-only, or explicitly present all-default authority.
+Existence, not EIP-161 emptiness, controls the 12,500 authorization refund:
+receipt gas is 46,000 when absent and 36,800 in all three existing cases after
+the one-fifth refund cap. The regressions check the actual initial `authRefund`,
+receipt, balances, nonce, delegation, storage, and complete pre/post state roots
+against geth v1.15.11 and EELS Osaka
+`97166d93ff7d0250e1528cf42bebb9814f131476`.
+
+The fix includes the account-presence representation required to distinguish
+an absent authority from an explicitly present all-default one. It does not
+include ordinary touched-account cleanup or the RIPEMD rollback exception.
 
 ## Fixtures
 
